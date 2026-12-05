@@ -70,21 +70,22 @@ Many public RPCs refuse logs older than a few thousand blocks, which is why log 
 
 The `cca-bid-tools` server is offline: no network access, no keys, pure calculation. Large integers are passed as decimal strings.
 
-| Tool                     | Purpose                                                             |
-| ------------------------ | ------------------------------------------------------------------- |
-| `verify_auction_created` | Verify an `AuctionCreated` log and decode `AuctionParameters`       |
-| `vet_auction`            | Run every bidder-side check and return a verdict                    |
-| `plan_bid_price`         | Turn a max price into a tick-aligned Q96 bid price                  |
-| `convert_price`          | Convert between human and Q96 prices                                |
-| `decode_supply_schedule` | Decode `auctionStepsData` and check it against the contract's rules |
-| `explain_revert`         | Explain revert data; unwraps validation hook reasons as untrusted   |
-| `decode_token_text`      | A token's name or symbol, sanitized from the raw call result        |
-| `build_bid`              | Unsigned approvals and `submitBid` for one bid                      |
-| `plan_exit`              | Next step for a bid (exit, partial exit with hints, claim, or wait) |
-| `build_claim_batch`      | One `claimTokensBatch` for several exited bids                      |
-| `build_bid_scan`         | One Multicall3 read of up to 500 bids                               |
-| `decode_bid_scan`        | Decode that read and keep one owner's bids                          |
-| `plan_rescue`            | Every exit plus one claim for all of a wallet's bids in an auction  |
+| Tool                     | Purpose                                                                     |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `verify_auction_created` | Verify an `AuctionCreated` log and decode `AuctionParameters`               |
+| `vet_auction`            | Run every bidder-side check and return a verdict                            |
+| `plan_bid_price`         | Turn a max price into a tick-aligned Q96 bid price                          |
+| `convert_price`          | Convert between human and Q96 prices                                        |
+| `decode_supply_schedule` | Decode `auctionStepsData` and check it against the contract's rules         |
+| `explain_revert`         | Explain revert data; unwraps validation hook reasons as untrusted           |
+| `decode_token_text`      | A token's name or symbol, sanitized from the raw call result                |
+| `build_bid`              | Unsigned approvals and `submitBid` for one bid                              |
+| `plan_exit`              | Next step for a bid (exit, partial exit with hints, claim, or wait)         |
+| `build_claim_batch`      | One `claimTokensBatch` for several exited bids                              |
+| `build_bid_scan`         | One Multicall3 read of up to 500 bids                                       |
+| `decode_bid_scan`        | Decode that read and keep one owner's bids                                  |
+| `monitor_bids`           | One monitoring check: bid status, graduation, time left, alerts, next check |
+| `plan_rescue`            | Every exit plus one claim for all of a wallet's bids in an auction          |
 
 ## Supported Networks
 

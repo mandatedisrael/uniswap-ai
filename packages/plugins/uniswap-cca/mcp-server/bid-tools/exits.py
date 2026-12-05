@@ -24,21 +24,32 @@ from logic import _check_uint
 MAX_BLOCK = (1 << 64) - 1  # the `next` of the latest checkpoint
 
 
-def _ordered_chain(checkpoints: dict, last_block: int, start_block: int) -> list:
-    """Follow `prev` from last_block down to start_block; return blocks in ascending order."""
+def _ordered_chain(checkpoints: dict, last_block: int, start_block: int, max_price: int) -> list:
+    """
+    Follow `prev` back from last_block; return blocks in ascending order.
+
+    Clearing prices never decrease, so the walk stops at the first checkpoint
+    (going back) priced below max_price: every earlier one is below it too, and
+    that checkpoint is the last-fully-filled hint. It also stops at the bid's
+    start block. Callers only need to read checkpoints that far back.
+    """
     chain = []
     block = last_block
     seen = set()
-    while block and block >= start_block:
+    while True:
         if block in seen:
             raise ValueError("checkpoint chain has a loop")
         seen.add(block)
         if block not in checkpoints:
             raise ValueError(f"checkpoint {block} is missing; read it with checkpoints(uint64)")
         chain.append(block)
+        if checkpoints[block]["clearing_price"] < max_price or block <= start_block:
+            break
         block = checkpoints[block]["prev"]
+        if not block or block < start_block:
+            break
     chain.reverse()
-    if not chain or chain[0] != start_block:
+    if chain[0] < start_block or (chain[0] != start_block and checkpoints[chain[0]]["clearing_price"] >= max_price):
         raise ValueError("the bid's start block is not in the checkpoint chain")
     for older, newer in zip(chain, chain[1:]):
         if checkpoints[older]["next"] != newer or checkpoints[newer]["prev"] != older:
@@ -102,8 +113,9 @@ def plan_exit(bid_id: int, bid: dict, auction: dict, checkpoints: dict) -> dict:
              without both, the plan is checkpoint_first.
              optional live_clearing_price: checkpoint()'s clearingPrice from
              eth_call while the auction is live.
-    checkpoints: {block: {"clearing_price", "prev", "next"}} for every checkpoint
-             from the bid's start block to last_checkpointed_block.
+    checkpoints: {block: {"clearing_price", "prev", "next"}}, read by walking
+             `prev` back from last_checkpointed_block until a checkpoint priced
+             below the bid's max price, or the bid's start block, is reached.
 
     Returns {"action", "call", "args", "reason"} where action is one of
     exit, exit_partial, claim, wait, checkpoint_first, done.
@@ -147,7 +159,7 @@ def plan_exit(bid_id: int, bid: dict, auction: dict, checkpoints: dict) -> dict:
         return result("wait", "Bids cannot be exited before the auction graduates. If it ends without "
                               f"graduating, the bid is refunded in full from block {end}.")
 
-    chain = _ordered_chain(checkpoints, auction["last_checkpointed_block"], bid["start_block"])
+    chain = _ordered_chain(checkpoints, auction["last_checkpointed_block"], bid["start_block"], max_price)
     prices = {block: checkpoints[block]["clearing_price"] for block in chain}
 
     if final_price is not None:

@@ -151,20 +151,31 @@ def test_claim_flow():
 
 # --- Bad data --------------------------------------------------------------------
 
+def test_walk_stops_at_first_checkpoint_below_max():
+    # Only checkpoints back to the first one priced below the bid are needed.
+    full = chain((100, 10), (200, 300), (600, 500), (800, P), (900, 1200), (1000, 1300))
+    short = {b: full[b] for b in (600, 800, 900, 1000)}
+    assert plan_exit(0, bid(), auction(1200, 1000), full) == plan_exit(0, bid(), auction(1200, 1000), short)
+    assert plan_exit(0, bid(), auction(1200, 1000), short)["args"] == [0, 600, 900]
+    # A fully filled bid needs only the last checkpoint.
+    assert plan_exit(0, bid(max_price=2000), auction(1200, 1000), {1000: full[1000]})["action"] == "exit"
+
+
 def test_rejects_inconsistent_or_missing_checkpoints():
+    # max_price 25 or 15 forces the walk through the broken part of each chain.
     good = chain((100, 10), (300, 20), (500, 30))
     missing = dict(good)
     del missing[300]
-    expect_error(plan_exit, 0, bid(), auction(600, 500), missing)
+    expect_error(plan_exit, 0, bid(max_price=25), auction(600, 500), missing)
     decreasing = chain((100, 10), (300, 50), (500, 30))
-    expect_error(plan_exit, 0, bid(), auction(600, 500), decreasing)
+    expect_error(plan_exit, 0, bid(max_price=25), auction(600, 500), decreasing)
     broken = chain((100, 10), (300, 20), (500, 30))
     broken[300]["next"] = 400
-    expect_error(plan_exit, 0, bid(), auction(600, 500), broken)
+    expect_error(plan_exit, 0, bid(max_price=25), auction(600, 500), broken)
     looped = chain((100, 10), (300, 20))
     looped[100]["prev"] = 300
-    expect_error(plan_exit, 0, bid(start=50), auction(600, 300), looped)
-    expect_error(plan_exit, 0, bid(start=200), auction(600, 500), good)  # start not a checkpoint
+    expect_error(plan_exit, 0, bid(start=50, max_price=5), auction(600, 300), looped)
+    expect_error(plan_exit, 0, bid(start=200, max_price=15), auction(600, 500), good)  # start not a checkpoint
     expect_error(plan_exit, 0, bid(max_price=5), auction(600, 500), good)  # never above clearing
 
 

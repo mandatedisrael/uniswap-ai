@@ -15,18 +15,18 @@ Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts 
 
 ## Skills
 
-| Skill                                  | Description                                                         | Invocation      |
-| -------------------------------------- | ------------------------------------------------------------------- | --------------- |
-| [Configurator](../skills/configurator) | Interactive bulk form configuration flow for CCA auction parameters | `/configurator` |
-| [Deployer](../skills/deployer)         | Deployment guidance for CCA contracts via Factory pattern           | `/deployer`     |
-| [Bidder](../skills/bidder)             | Read-only vetting and monitoring of a CCA auction for bidders       | `/bidder`       |
+| Skill                                  | Description                                                           | Invocation      |
+| -------------------------------------- | --------------------------------------------------------------------- | --------------- |
+| [Configurator](../skills/configurator) | Interactive bulk form configuration flow for CCA auction parameters   | `/configurator` |
+| [Deployer](../skills/deployer)         | Deployment guidance for CCA contracts via Factory pattern             | `/deployer`     |
+| [Bidder](../skills/bidder)             | Vet, bid, exit and claim in a CCA auction, with unsigned transactions | `/bidder`       |
 
 ## MCP Servers
 
 | Server              | Description                                                        | Type  |
 | ------------------- | ------------------------------------------------------------------ | ----- |
 | cca-supply-schedule | Generate and encode supply schedules using normalized convex curve | stdio |
-| cca-bid-tools       | Offline price, tick, provenance, vetting, and revert calculations  | stdio |
+| cca-bid-tools       | Offline provenance, vetting, bid, exit and claim calculations      | stdio |
 
 ## Skill Workflow
 

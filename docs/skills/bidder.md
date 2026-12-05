@@ -5,9 +5,9 @@ order: 6
 
 # CCA Bidder
 
-Vet a Continuous Clearing Auction (CCA) before bidding, plan a valid bid price, and monitor the auction and your bids. This is the bidder's side of the CCA plugin; the [Configurator](./configurator) and [Deployer](./deployer) cover the creator's side.
+Vet a Continuous Clearing Auction (CCA) before bidding, plan a valid bid price, build and simulate the bid, monitor it, and exit and claim. This is the bidder's side of the CCA plugin; the [Configurator](./configurator) and [Deployer](./deployer) cover the creator's side.
 
-The skill is read-only: it never signs or sends a transaction and never asks for a private key.
+The skill never signs or sends a transaction and never asks for a private key. It builds unsigned transactions, simulates them, and hands them to you to sign with your own wallet.
 
 ## Invocation
 
@@ -26,7 +26,10 @@ Is this CCA auction on Base safe to bid in? 0x...
 - **Proves provenance**: Confirms the auction was created by an official CCA factory from the `AuctionCreated` event in the creation transaction's receipt. Matching getters prove nothing, since anyone can deploy the same code.
 - **Vets the auction**: Checks token and currency contracts, funding, timing, claim delay, price bounds, tick spacing, floor price, graduation threshold, supply schedule, final-block share, and validation hook.
 - **Plans a bid price**: Converts a human price to Q96, snaps it down to the tick spacing, and names the contract error any problem would cause.
+- **Builds the bid**: Produces the `submitBid` transaction plus only the Permit2 approvals that are missing, for exactly the bid amount.
 - **Monitors bids**: Reports the clearing price against each of your bids, currency raised against the requirement, and time remaining.
+- **Exits and claims**: Picks `exitBid` or `exitPartiallyFilledBid`, computes the checkpoint hints the contract requires, and builds the claim.
+- **Simulates first**: Every transaction runs through `eth_call` before you are asked to sign it.
 - **Explains reverts**: Turns revert data from any CCA, Permit2, or Solidity error into a meaning and a next step.
 
 ## Workflow
@@ -40,6 +43,8 @@ Is this CCA auction on Base safe to bid in? 0x...
 7. **Report** a pass, warn, or fail verdict with facts
 8. **Plan a bid price** (on request)
 9. **Monitor** the auction and your bids (on request)
+10. **Build and simulate a bid**, then hand it to you to sign (on request)
+11. **Exit and claim** with planned hints, simulated first (on request)
 
 ## Finding the Creation Transaction
 
@@ -65,6 +70,9 @@ The `cca-bid-tools` server is offline: no network access, no keys, pure calculat
 | `convert_price`          | Convert between human and Q96 prices                                |
 | `decode_supply_schedule` | Decode `auctionStepsData` and check it against the contract's rules |
 | `explain_revert`         | Explain revert data; unwraps validation hook reasons as untrusted   |
+| `build_bid`              | Unsigned approvals and `submitBid` for one bid                      |
+| `plan_exit`              | Next step for a bid (exit, partial exit with hints, claim, or wait) |
+| `build_claim_batch`      | One `claimTokensBatch` for several exited bids                      |
 
 ## Supported Networks
 

@@ -10,7 +10,7 @@ It is built as a contribution to [`Uniswap/uniswap-ai`](https://github.com/Unisw
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Is this auction safe?"                 | Proves the auction came from an official factory (from the creation receipt's `AuctionCreated` log, never from getters), then vets 13 risks        |
 | "Bid 0.5 ETH at up to $0.02"            | Plans a tick-aligned price, builds the approvals and `submitBid`, simulates each, and shows the amount in human units for the user to confirm      |
-| "Monitor my bid"                        | Reports in the money, at the clearing price, or outbid, with time left from the measured block time                                                |
+| "Monitor my bid"                        | Runs a monitoring loop: each check reports what changed (outbid, graduated, ending soon) and when to check next                                    |
 | "Exit my bid" / "Claim my tokens"       | Computes `exitPartiallyFilledBid` checkpoint hints, reads the final state on a fork when the chain hasn't recorded it, and orders exits and claims |
 | "Find my bids" / "Recover my CCA funds" | Scans every bid with Multicall3 (no logs needed), plans every exit plus one batch claim, and previews exact amounts on a local fork                |
 
@@ -19,7 +19,7 @@ The agent never signs or sends. It hands the user `cast send … --ledger` comma
 ## How It Is Built
 
 - **Skill** (`packages/plugins/uniswap-cca/skills/bidder/SKILL.md`): plain Markdown any agent can follow. It reads the chain with `cast`, validates every value before it reaches a shell, and treats token names, revert text, token source and explorer data as untrusted.
-- **MCP server** (`mcp-server/bid-tools/`, 13 tools): pure, offline Python, with no network, no keys and no shell. It handles provenance decoding, vetting, Q96 price and tick math, supply-schedule decoding, revert explanation, the unsigned transaction builder, exit hints, the bid scan and rescue planning. Calldata is pinned against `cast calldata`.
+- **MCP server** (`mcp-server/bid-tools/`, 14 tools): pure, offline Python, with no network, no keys and no shell. It handles provenance decoding, vetting, Q96 price and tick math, supply-schedule decoding, revert explanation, the unsigned transaction builder, exit hints, the bid scan and rescue planning and monitoring. Calldata is pinned against `cast calldata`.
 - **Guard** (`skills/bidder/scripts/guard_cast.py`): a `PreToolUse` hook declared in the skill's frontmatter. While the skill is active, it blocks `cast send`, `mktx`, `rpc` and `publish` unless they target the local fork literally, blocks any send without `--unlocked`, and blocks every wallet or key flag.
 - **Verification** (`mcp-server/bid-tools/verify/`): an opt-in check against real auctions on an `anvil` fork.
 
@@ -29,8 +29,8 @@ All on Ethereum mainnet state, December 2026:
 
 - 128 real unexited bids planned and simulated with `eth_call`, with no reverts. 43 full exit-then-claim lifecycles ran on forks, and every claimed amount matched the `TokensClaimed` event.
 - 21,218 bids in one auction scanned in 43 calls.
-- 115 unit tests across 8 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
-- 11 eval cases, 7 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
+- 126 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
+- 12 eval cases, 7 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
 - An independent security review found 4 medium and 2 low issues. All six were fixed, and the guard was verified end to end in Claude Code 2.1.337.
 
 What building this turned up about real auctions is in [FINDINGS.md](./FINDINGS.md).

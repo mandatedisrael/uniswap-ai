@@ -307,6 +307,18 @@ def test_decode_real_logs_for_every_factory_version():
         assert schedule["problems"] == [], (version, schedule["problems"])
 
 
+def test_max_bid_price_matches_live_contracts():
+    # MAX_BID_PRICE() read from each fixture auction on Ethereum mainnet, 2026-12-05.
+    live = {
+        "v2.1.0": 7886598545413516501728063567870435981376,
+        "v2.0.0": 1461501637330902918203684832716283019655932542975,
+        "v1.1.0": 6739986666787659948666753771754907668409286105,
+        "v1.0.0": 52148120994162843808323430989080438978961,
+    }
+    for version, log in load_fixtures().items():
+        assert max_bid_price(int(log["expected"]["totalSupply"])) == live[version], version
+
+
 def test_decode_rejects_logs_not_from_an_official_factory():
     log = load_fixtures()["v2.1.0"]
     expect_error(ValueError, decode_auction_created, "0x" + "11" * 20, log["topics"], log["data"])

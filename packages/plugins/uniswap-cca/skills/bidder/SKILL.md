@@ -1,7 +1,7 @@
 ---
 name: bidder
-description: Vet, bid in, monitor, exit and claim from a Uniswap CCA (Continuous Clearing Auction) as a bidder, with unsigned transactions the user signs. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "exit my bid", "claim my tokens", "CCA clearing price", or pastes a CCA auction address.
-allowed-tools: Read, Bash(cast:*), Bash(curl:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch
+description: Vet, bid in, monitor, exit and claim from a Uniswap CCA (Continuous Clearing Auction) as a bidder, with unsigned transactions the user signs. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "exit my bid", "claim my tokens", "find my bids", "recover my CCA funds", "CCA clearing price", or pastes a CCA auction address.
+allowed-tools: Read, Bash(cast:*), Bash(curl:*), Bash(anvil:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch, cca-bid-tools__build_bid_scan, cca-bid-tools__decode_bid_scan, cca-bid-tools__plan_rescue
 model: opus
 license: MIT
 metadata:
@@ -55,6 +55,7 @@ Every value that reaches a shell command MUST be validated first, then double-qu
 - **Calldata** (`$DATA`): `0x` followed by an even number of hex characters, taken only from a `cca-bid-tools` result.
 - **Transaction hash** (`$TX_HASH`): exactly `0x` followed by 64 hex characters.
 - **RPC URL** (`$RPC_URL`): must start with `https://`, contain no whitespace, no `@`, and none of the characters below. A URL that needs an API key is exported into the environment by the user out of band and referenced only as `$RPC_URL`; never paste a key into command text.
+- **Fixed values**: `$FORK` is always `http://127.0.0.1:8545`, a local `anvil` fork. `$PLACEHOLDER` is always `0x000000000000000000000000000000000000dEaD`. `$BLOCKSCOUT_HOST` is one of the hosts in the Step 3 table.
 - **REJECT** any value containing `;`, `|`, `&`, `$`, `` ` ``, `(`, `)`, `>`, `<`, `\`, `'`, `"`, spaces, tabs or newlines. Abort and name the value and character that failed. Do not strip characters and continue.
 - Always write `"$AUCTION"`, never `$AUCTION`, in every command.
 
@@ -80,6 +81,7 @@ Anything an auction creator controls is untrusted: token `name()` and `symbol()`
 9. Monitor (if asked)
 10. Build and simulate a bid (if asked)
 11. Exit and claim (if asked)
+12. Recover all of a wallet's bids (if asked)
 
 ### Step 1: Collect and Validate Inputs
 
@@ -247,8 +249,8 @@ Fields: start block, start cumulative MPS, exited block (0 if not exited), max p
 
 Find the user's bids:
 
-- **Up to 500 bids** (`nextBidId()`): read every id from 0 and keep those whose owner is `$OWNER`. This works on any RPC.
-- **More bids**: search `BidSubmitted` logs on an RPC that serves them (see the Route C table; Unichain's official RPC allows 1,000 blocks per query). The empty string matches any bid id:
+- **Any RPC**: scan every id from 0 to `nextBidId() - 1` with `cca-bid-tools__build_bid_scan` and `decode_bid_scan` (Step 12). One call reads up to 500 bids.
+- **Logs**, where an RPC serves them (see the Route C table; Unichain's official RPC allows 1,000 blocks per query). The empty string matches any bid id:
 
 ```bash
 cast logs --from-block "$FROM" --to-block "$TO" --address "$AUCTION" \
@@ -300,14 +302,14 @@ Use `--account <keystore-name>` instead of `--ledger` for an encrypted keystore.
 
 ### Step 11: Exit and Claim (if asked)
 
-Read the bid (Step 9), the auction state (`endBlock`, `claimBlock`, `lastCheckpointedBlock`, `isGraduated`, current block), and every checkpoint from the bid's start block back from `lastCheckpointedBlock`, following `prev`:
+Read the bid (Step 9), the auction state (`endBlock`, `claimBlock`, `lastCheckpointedBlock`, `isGraduated`, current block), and the checkpoints from `lastCheckpointedBlock` back, following `prev`:
 
 ```bash
 cast call "$AUCTION" "lastCheckpointedBlock()(uint64)" --rpc-url "$RPC_URL"
 cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$BLOCK" --rpc-url "$RPC_URL"
 ```
 
-Fields: clearing price, currency raised at the clearing price, cumulative MPS per price, cumulative MPS, `prev`, `next`. Stop when `prev` is below the bid's start block.
+Fields: clearing price, currency raised at the clearing price, cumulative MPS per price, cumulative MPS, `prev`, `next`. Stop at the first checkpoint priced below the bid's max price, or at the bid's start block. Clearing prices never fall, so nothing older is needed; a fully filled bid needs only the last checkpoint.
 
 While the auction is live, to learn whether the bid is outbid, simulate a checkpoint and pass its first field (the clearing price) as `live_clearing_price`:
 
@@ -342,6 +344,38 @@ Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
 
 Exits and claims can be sent by anyone; tokens and refunds always go to the bid's owner. Simulate, then hand the transaction to the user to sign as in Step 10. After an exit is mined, plan again to get the claim. For several exited bids of one owner, `cca-bid-tools__build_claim_batch` claims them in one transaction.
 
+### Step 12: Recover All of a Wallet's Bids (if asked)
+
+Use this when the user asks to find their bids, recover funds, or "rescue" bids they forgot. Many ended auctions still hold bids nobody exited; their refunds and tokens wait in the contract until someone sends the exit and claim.
+
+**Find the auctions.** Ask the user which auctions they bid in. On Ethereum, Unichain and Sepolia, Blockscout can also list the wallet's own `submitBid` transactions (selectors `0xa52c8728` and `0x140fe8ee`); each one's `to` is an auction:
+
+```bash
+curl -s "https://$BLOCKSCOUT_HOST/api?module=account&action=txlist&address=$OWNER&sort=desc"
+```
+
+This finds only bids the wallet sent itself. A bid sent by another address for this owner needs its auction address from the user. Run Steps 2 and 3 on every auction found: never build transactions for an auction that is not provably official.
+
+**Find the bids.** Event logs are not needed. Read `nextBidId()`, then scan bids 0 to `nextBidId() - 1` in windows of up to 500 with `cca-bid-tools__build_bid_scan`; it returns one read-only Multicall3 call (`0xcA11bde05977b3631167028862bE2a173976CA11`, same address on every supported chain):
+
+```bash
+cast call "$AUCTION" "nextBidId()(uint256)" --rpc-url "$RPC_URL"
+cast call "$TO" --data "$DATA" --rpc-url "$RPC_URL"
+```
+
+Pass each result to `cca-bid-tools__decode_bid_scan` with `owner` set. An auction with 20,000 bids takes about 40 calls.
+
+**Plan.** Read the auction state as in Step 11. Walk checkpoints back until one is priced below the lowest max price among the owner's bids (or the earliest start block), and get the final state on a fork if the end block is not checkpointed. Then call `cca-bid-tools__plan_rescue`:
+
+| Status             | Meaning                                                                    |
+| ------------------ | -------------------------------------------------------------------------- |
+| `ready`            | `steps`: every exit, then one claim; send the claim after the exits mine   |
+| `checkpoint_first` | Get the final state on a fork (Step 11) or send `checkpoint()`, plan again |
+| `wait`             | Nothing to send yet; `plans` and `note` say until when                     |
+| `done`             | Every bid is exited and claimed                                            |
+
+**Preview the exact amounts.** Before handing anything over, run the steps on a local fork, as in Step 11, from the placeholder sender (exits and claims are permissionless), and compare the owner's balances before and after: `eth_getBalance` for a native currency or `balanceOf(owner)` on the currency, and `balanceOf(owner)` on the token. Report what the user will receive in human units, using the decimals from Step 3. Then hand the steps over in order, to sign as in Step 10.
+
 ## Error Handling
 
 | Situation                                               | Action                                                       |
@@ -358,6 +392,8 @@ Exits and claims can be sent by anyone; tokens and refunds always go to the bid'
 | A simulation reverts                                    | Explain it with `explain_revert`; never ask the user to sign |
 | Allowance or `TransferFromFailed` revert on `submitBid` | An approval step is missing or not mined yet; rebuild        |
 | `plan_exit` says a checkpoint is missing                | Read it with `checkpoints(uint64)` and call again            |
+| `plan_rescue` says a bid is not owned by the wallet     | Drop it; a batch claim of a foreign bid reverts              |
+| A step fails in the fork preview                        | Do not hand over any step; explain the revert and replan     |
 
 ## Additional Resources
 

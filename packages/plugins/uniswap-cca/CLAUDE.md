@@ -12,14 +12,14 @@ This plugin provides skills and MCP servers for configuring, deploying, and bidd
 
 - **deployer**: Deployment guidance for CCA contracts via Factory pattern. Provides safety warnings, validation checklists, Foundry script examples, and post-deployment steps.
 
-- **bidder**: Read-only skill for the bidder's side. Proves an auction came from an official factory (from the creation transaction's `AuctionCreated` log), vets it, plans a tick-aligned bid price, and monitors bids. Never signs or sends a transaction.
+- **bidder**: Skill for the bidder's side. Proves an auction came from an official factory (from the creation transaction's `AuctionCreated` log), vets it, plans a tick-aligned bid price, builds and simulates unsigned bid, exit and claim transactions, and monitors bids. Never signs or sends a transaction; the user signs.
 
 ### MCP Servers (./.mcp.json)
 
-| Server                  | Description                                                                             | Type  |
-| ----------------------- | --------------------------------------------------------------------------------------- | ----- |
-| **cca-supply-schedule** | Generate and encode supply schedules using normalized convex curve (C(t) = t^α, α=1.2)  | stdio |
-| **cca-bid-tools**       | Offline provenance, vetting, price, tick, schedule, and revert calculations for bidders | stdio |
+| Server                  | Description                                                                               | Type  |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ----- |
+| **cca-supply-schedule** | Generate and encode supply schedules using normalized convex curve (C(t) = t^α, α=1.2)    | stdio |
+| **cca-bid-tools**       | Offline provenance, vetting, price, bid, exit, claim, and revert calculations for bidders | stdio |
 
 ## File Structure
 
@@ -47,8 +47,12 @@ uniswap-cca/
 │       ├── server.py                # Python MCP server (offline)
 │       ├── logic.py                 # Prices, ticks, schedule, provenance, vetting
 │       ├── errors.py                # Revert selector table and decoder
+│       ├── exits.py                 # Exit and claim planning, checkpoint hints
+│       ├── txbuilder.py             # Unsigned bid, approval, exit and claim transactions
 │       ├── test_logic.py            # Test suite
 │       ├── test_errors.py           # Test suite
+│       ├── test_exits.py            # Test suite
+│       ├── test_txbuilder.py        # Test suite (calldata pinned to cast output)
 │       ├── fixtures/                # Real mainnet AuctionCreated logs
 │       ├── requirements.txt
 │       ├── setup.sh

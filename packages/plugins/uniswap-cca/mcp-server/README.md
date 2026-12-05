@@ -47,7 +47,7 @@ cd supply-schedule
 
 ### bid-tools
 
-Offline price, tick, provenance, vetting, and revert calculations for the `bidder` skill. No network access, no keys.
+Offline provenance, vetting, price, bid, exit, claim, and revert calculations for the `bidder` skill. No network access, no keys, no signing.
 
 **Tools:**
 
@@ -57,6 +57,9 @@ Offline price, tick, provenance, vetting, and revert calculations for the `bidde
 - `convert_price`: Convert between human and Q96 prices
 - `decode_supply_schedule`: Decode and check `auctionStepsData`
 - `explain_revert`: Explain CCA, Permit2, and Solidity revert data
+- `build_bid`: Build the unsigned approvals and `submitBid` for one bid
+- `plan_exit`: Decide a bid's next step and compute `exitPartiallyFilledBid` checkpoint hints
+- `build_claim_batch`: Build one `claimTokensBatch` for several exited bids
 
 **Setup:**
 

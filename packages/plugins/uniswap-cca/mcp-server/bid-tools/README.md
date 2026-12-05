@@ -1,6 +1,6 @@
 # CCA Bid Tools MCP Server
 
-Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py` or `errors.py`.
+Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py`, `errors.py`, `exits.py` or `txbuilder.py`. The server builds unsigned transactions but never signs or sends them.
 
 Large integers (Q96 prices, supplies, raw amounts) go in and come out as decimal strings, because JSON numbers above 2^53 lose precision in many clients.
 
@@ -12,18 +12,21 @@ cd packages/plugins/uniswap-cca/mcp-server/bid-tools
 python3 server.py
 ```
 
-Requires Python 3.10+ and `mcp` (see `requirements.txt`). `logic.py` and `errors.py` use only the standard library.
+Requires Python 3.10+ and `mcp` (see `requirements.txt`). Everything except `server.py` uses only the standard library.
 
 ## Tools
 
-| Tool                     | Input                                                     | Output                                                                |
-| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------- |
-| `verify_auction_created` | `auction`, and the log's `emitter`, `topics`, `data`      | Factory version, token, total supply, every `AuctionParameters` field |
-| `vet_auction`            | Configuration, live state, measured block time            | `verdict` (pass, warn, fail) and one check per bidder-side risk       |
-| `plan_bid_price`         | Max price, decimals, clearing price, tick spacing, supply | Tick-aligned Q96 bid price and problems named after contract errors   |
-| `convert_price`          | `price` or `price_q96`, decimals                          | Both forms                                                            |
-| `decode_supply_schedule` | `auction_steps_data`, start and end block                 | Steps with block ranges, final-block share, rule violations           |
-| `explain_revert`         | `revert_data`                                             | Error name, meaning, next step; untrusted text sanitized              |
+| Tool                     | Input                                                        | Output                                                                      |
+| ------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `verify_auction_created` | `auction`, and the log's `emitter`, `topics`, `data`         | Factory version, token, total supply, every `AuctionParameters` field       |
+| `vet_auction`            | Configuration, live state, measured block time               | `verdict` (pass, warn, fail) and one check per bidder-side risk             |
+| `plan_bid_price`         | Max price, decimals, clearing price, tick spacing, supply    | Tick-aligned Q96 bid price and problems named after contract errors         |
+| `convert_price`          | `price` or `price_q96`, decimals                             | Both forms                                                                  |
+| `decode_supply_schedule` | `auction_steps_data`, start and end block                    | Steps with block ranges, final-block share, rule violations                 |
+| `explain_revert`         | `revert_data`                                                | Error name, meaning, next step; untrusted text sanitized                    |
+| `build_bid`              | Auction, currency, sender, owner, amount, prices, allowances | Ordered unsigned steps: missing approvals, then `submitBid`                 |
+| `plan_exit`              | Bid, auction state, checkpoints from the bid's start         | One action (exit, partial exit with hints, claim, wait) and its transaction |
+| `build_claim_batch`      | Auction, owner, bid ids                                      | One unsigned `claimTokensBatch`                                             |
 
 ## Provenance
 
@@ -36,6 +39,8 @@ The decoder is strict: every offset and length is bounds-checked, addresses must
 ```bash
 python3 test_logic.py
 python3 test_errors.py
+python3 test_exits.py
+python3 test_txbuilder.py
 ```
 
 Or through Nx: `bunx nx run uniswap-cca:test`.
@@ -43,3 +48,5 @@ Or through Nx: `bunx nx run uniswap-cca:test`.
 `fixtures/auction_created_mainnet.json` holds one real Ethereum `AuctionCreated` log per factory version. The tests check that decoding each one reproduces the values the live auction returned, and that `max_bid_price` reproduces each auction's `MAX_BID_PRICE()`.
 
 The error table in `errors.py` covers all 64 custom errors declared in CCA v2.1.0, plus Permit2's allowance errors and Solidity's `Error(string)` and `Panic(uint256)`. Every selector was checked with `cast sig`.
+
+`txbuilder.py` encodes calldata itself (Python has no keccak in its standard library, so selectors are pinned); the tests compare its output with `cast calldata`. `exits.py` was checked on a local mainnet fork: after a large bid outbid a real bid on a real v1.0.0 auction, the planned `exitPartiallyFilledBid` hints were accepted by the contract.

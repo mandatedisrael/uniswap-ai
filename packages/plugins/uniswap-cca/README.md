@@ -14,7 +14,7 @@ CCA (Continuous Clearing Auction) is a novel auction mechanism that generalizes 
 - **Multi-chain Support**: Ethereum, Unichain, Unichain Sepolia, Base, Arbitrum, Sepolia
 - **Factory Deployment**: CREATE2-based deployment for consistent addresses
 - **Validation & Safety**: Comprehensive validation rules and educational disclaimers
-- **Bidder Vetting**: Read-only provenance proof, auction vetting, bid price planning, and bid monitoring
+- **Bidding**: Provenance proof, auction vetting, bid price planning, unsigned bid, exit and claim transactions, and bid monitoring
 
 ## Installation
 
@@ -115,7 +115,7 @@ Deploy my configured CCA auction
 
 ### `/bidder`
 
-Read-only skill for bidders: vet an auction, plan a bid price, and monitor bids. It never signs or sends a transaction.
+Skill for bidders: vet an auction, plan and build a bid, monitor it, and exit and claim. It builds and simulates unsigned transactions for the user to sign, and never signs or sends one itself.
 
 **What it does:**
 

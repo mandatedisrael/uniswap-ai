@@ -19,7 +19,7 @@ Requires Python 3.10+ and `mcp` (see `requirements.txt`). Everything except `ser
 | Tool                     | Input                                                        | Output                                                                      |
 | ------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
 | `verify_auction_created` | `auction`, and the log's `emitter`, `topics`, `data`         | Factory version, token, total supply, every `AuctionParameters` field       |
-| `vet_auction`            | Configuration, live state, measured block time               | `verdict` (pass, warn, fail) and one check per bidder-side risk             |
+| `vet_auction`            | The `AuctionCreated` log, live state, measured block time    | `verdict` (pass, warn, fail) and one check per bidder-side risk             |
 | `plan_bid_price`         | Max price, decimals, clearing price, tick spacing, supply    | Tick-aligned Q96 bid price and problems named after contract errors         |
 | `convert_price`          | `price` or `price_q96`, decimals                             | Both forms                                                                  |
 | `decode_supply_schedule` | `auction_steps_data`, start and end block                    | Steps with block ranges, final-block share, rule violations                 |

@@ -40,6 +40,7 @@ from logic import (
     q96_to_price,
     sanitize_untrusted_text,
     vet_auction,
+    vet_auction_from_log,
 )
 
 
@@ -489,6 +490,40 @@ def test_vet_bad_price_params_fail():
 def test_vet_rejects_unsupported_chain_and_bad_types():
     expect_error(ValueError, vet_auction, healthy_auction(chain_id=56))
     expect_error(ValueError, vet_auction, healthy_auction(start_block="500"))
+
+
+def _real_log():
+    log = load_fixtures()["v2.1.0"]
+    raw = {"emitter": log["emitter"], "topics": log["topics"], "data": log["data"]}
+    auction = decode_auction_created(raw["emitter"], raw["topics"], raw["data"])["auction"]
+    return auction, raw, int(log["expected"]["startBlock"])
+
+
+def _live(start):
+    return {"chain_id": 1, "current_block": start - 10, "token_decimals": 18, "currency_decimals": 18}
+
+
+def test_vet_from_log_takes_provenance_and_config_from_the_log():
+    auction, log, start = _real_log()
+    report = vet_auction_from_log(auction, log, _live(start))
+    assert statuses(report)["provenance"] == "pass" and report["facts"]["factory_version"] == "v2.1.0"
+
+
+def test_vet_from_log_refuses_caller_supplied_provenance_or_config():
+    auction, log, start = _real_log()
+    for forged in [{"factory_version": "v2.1.0"}, {"floor_price_q96": 1}, {"validation_hook": "0x" + "00" * 20}]:
+        expect_error(ValueError, vet_auction_from_log, auction, log, {**_live(start), **forged})
+
+
+def test_vet_from_log_rejects_wrong_auction_or_emitter():
+    auction, log, start = _real_log()
+    expect_error(ValueError, vet_auction_from_log, "0x" + "12" * 20, log, _live(start))
+    expect_error(ValueError, vet_auction_from_log, auction, {**log, "emitter": "0x" + "34" * 20}, _live(start))
+
+
+def test_vet_from_log_without_a_log_fails():
+    report = vet_auction_from_log("0x" + "12" * 20, None, {"chain_id": 1})
+    assert report["verdict"] == "fail" and statuses(report)["provenance"] == "fail"
 
 
 def main():

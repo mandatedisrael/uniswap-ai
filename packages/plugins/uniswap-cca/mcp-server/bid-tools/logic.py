@@ -527,6 +527,51 @@ LONG_CLAIM_DELAY_SECONDS = 7 * 86400
 ZERO_ADDRESS = "0x" + "0" * 40
 
 
+LIVE_VET_FIELDS = ("chain_id", "current_block", "token_decimals", "currency_decimals", "currency_raised",
+                   "auction_token_balance", "seconds_per_block", "reference_price", "token_flags", "currency_flags")
+
+
+def vet_auction_from_log(auction: str, log, live: dict) -> dict:
+    """
+    Vet an auction whose provenance and configuration come only from its AuctionCreated log.
+
+    log is {"emitter", "topics", "data"} from the creation transaction's receipt, or
+    None when no such log was found. The factory version and every configuration
+    value are taken from the decoded log, so a caller cannot assert provenance or
+    supply configuration of its own. live holds only values read from the chain now
+    (LIVE_VET_FIELDS).
+    """
+    if not is_address(auction):
+        raise ValueError("auction must be a 0x-prefixed 20-byte address")
+    extra = set(live) - set(LIVE_VET_FIELDS)
+    if extra:
+        raise ValueError(f"these values must come from the AuctionCreated log, not the caller: {sorted(extra)}")
+    if log is None:
+        return {"verdict": FAIL, "facts": {},
+                "checks": [{"id": "provenance", "status": FAIL,
+                            "message": "No AuctionCreated log from an official CCA factory was found. Do not bid."}]}
+    if not isinstance(log, dict):
+        raise ValueError("log must be an object with emitter, topics and data")
+    decoded = decode_auction_created(log.get("emitter"), log.get("topics"), log.get("data"))
+    if decoded["auction"] != auction.lower():
+        raise ValueError("this AuctionCreated log is for a different auction")
+    p = decoded["parameters"]
+    return vet_auction({
+        **live,
+        "factory_version": decoded["factory_version"],
+        "start_block": p["startBlock"],
+        "end_block": p["endBlock"],
+        "claim_block": p["claimBlock"],
+        "floor_price_q96": p["floorPrice"],
+        "tick_spacing_q96": p["tickSpacing"],
+        "required_currency_raised": p["requiredCurrencyRaised"],
+        "auction_steps_data": p["auctionStepsData"],
+        "validation_hook": p["validationHook"],
+        "currency": p["currency"],
+        "total_supply": decoded["total_supply"],
+    })
+
+
 def vet_auction(params: dict) -> dict:
     """
     Vet a CCA auction before bidding.

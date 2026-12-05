@@ -196,20 +196,19 @@ Use `$OLDER_BLOCK = latest - 1000`. Seconds per block is the timestamp differenc
 
 ### Step 6: Vet the Auction
 
-Call `cca-bid-tools__vet_auction` with values from Steps 3 to 5. Large integers are decimal strings.
+Call `cca-bid-tools__vet_auction`. Provenance and the whole configuration come from the `AuctionCreated` log itself, so the tool cannot be told an auction is official: pass the log, not decoded values. Large integers are decimal strings.
 
-| Field                                                                                                                                                             | Source                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `chain_id`                                                                                                                                                        | Step 2                                                                                                                         |
-| `factory_version`                                                                                                                                                 | Step 3; `null` if provenance was not proven                                                                                    |
-| `current_block`                                                                                                                                                   | `cast block-number`                                                                                                            |
-| `start_block`, `end_block`, `claim_block`, `floor_price_q96`, `tick_spacing_q96`, `required_currency_raised`, `auction_steps_data`, `validation_hook`, `currency` | Decoded event                                                                                                                  |
-| `total_supply`                                                                                                                                                    | Decoded event                                                                                                                  |
-| `token_decimals`, `currency_decimals`                                                                                                                             | Step 4                                                                                                                         |
-| `currency_raised`, `auction_token_balance`                                                                                                                        | Step 4                                                                                                                         |
-| `seconds_per_block`                                                                                                                                               | Step 5                                                                                                                         |
-| `token_flags`, `currency_flags`                                                                                                                                   | `no_code` from Step 4; `unverified` if the user or an explorer says the token source is unverified; `fee_on_transfer` if known |
-| `reference_price`                                                                                                                                                 | Optional, only from a source the user trusts                                                                                   |
+| Field                                      | Source                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `auction`                                  | Step 1                                                                                                                         |
+| `auction_created`                          | The `emitter`, `topics` and `data` of the log from Step 3's receipt; `null` if none was found (the verdict is then fail)       |
+| `chain_id`                                 | Step 2                                                                                                                         |
+| `current_block`                            | `cast block-number`                                                                                                            |
+| `token_decimals`, `currency_decimals`      | Step 4                                                                                                                         |
+| `currency_raised`, `auction_token_balance` | Step 4                                                                                                                         |
+| `seconds_per_block`                        | Step 5                                                                                                                         |
+| `token_flags`, `currency_flags`            | `no_code` from Step 4; `unverified` if the user or an explorer says the token source is unverified; `fee_on_transfer` if known |
+| `reference_price`                          | Optional, only from a source the user trusts                                                                                   |
 
 The checks map to the risks the CCA documentation assigns to bidders: provenance, token behaviour, currency, timing, claim delay, funding, supply and price bounds, tick spacing, floor price against the reference, graduation threshold, supply schedule, final-block share, and the validation hook.
 

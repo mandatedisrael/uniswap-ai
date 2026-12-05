@@ -36,7 +36,7 @@ from logic import (
     max_bid_price,
     price_to_q96,
     q96_to_price,
-    vet_auction,
+    vet_auction_from_log,
 )
 
 # Log to stderr only: stdout carries the MCP protocol.
@@ -348,29 +348,29 @@ async def list_tools() -> list[Tool]:
             name="vet_auction",
             description=(
                 "Vet a CCA auction before bidding. Returns a verdict (pass, warn or fail) and one check per risk the "
-                "CCA documentation assigns to the bidder. A fail means do not bid. All on-chain values must be read "
-                "by the caller first; factory_version must come from a verified AuctionCreated event, or be null."
+                "CCA documentation assigns to the bidder. A fail means do not bid. Provenance and every configuration "
+                "value are decoded from the AuctionCreated log you pass (emitter, topics, data from the creation "
+                "transaction's receipt); pass null when no such log was found. Pass only live values besides that."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
+                    "auction": ADDRESS,
+                    "auction_created": {
+                        "type": ["object", "null"],
+                        "properties": {
+                            "emitter": ADDRESS,
+                            "topics": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3},
+                            "data": {"type": "string", "pattern": "^0x[0-9a-fA-F]*$", "maxLength": 200000},
+                        },
+                        "required": ["emitter", "topics", "data"],
+                    },
                     "chain_id": {"type": "integer", "enum": [1, 8453, 130, 42161, 11155111]},
-                    "factory_version": {"type": ["string", "null"], "enum": ["v2.1.0", "v2.0.0", "v1.1.0", "v1.0.0", None]},
                     "current_block": UINT,
-                    "start_block": UINT,
-                    "end_block": UINT,
-                    "claim_block": UINT,
-                    "floor_price_q96": UINT,
-                    "tick_spacing_q96": UINT,
-                    "total_supply": UINT,
-                    "required_currency_raised": UINT,
                     "currency_raised": UINT,
                     "auction_token_balance": UINT,
                     "token_decimals": DECIMALS,
                     "currency_decimals": DECIMALS,
-                    "auction_steps_data": {"type": "string", "pattern": "^0x[0-9a-fA-F]*$"},
-                    "validation_hook": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
-                    "currency": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
                     "currency_flags": {"type": "array", "items": {"type": "string", "enum": ["no_code"]}},
                     "seconds_per_block": PRICE,
                     "reference_price": PRICE,
@@ -379,11 +379,8 @@ async def list_tools() -> list[Tool]:
                         "items": {"type": "string", "enum": ["fee_on_transfer", "no_code", "unverified"]},
                     },
                 },
-                "required": [
-                    "chain_id", "factory_version", "current_block", "start_block", "end_block", "claim_block",
-                    "floor_price_q96", "tick_spacing_q96", "total_supply", "required_currency_raised",
-                    "token_decimals", "currency_decimals", "auction_steps_data", "validation_hook", "currency",
-                ],
+                "required": ["auction", "auction_created", "chain_id", "current_block", "token_decimals",
+                             "currency_decimals"],
             },
         ),
     ]
@@ -518,29 +515,24 @@ def _build_claim_batch(arguments: dict) -> dict:
 
 
 def _vet_auction(arguments: dict) -> dict:
-    params = {
-        "chain_id": _int(arguments, "chain_id"),
-        "factory_version": arguments.get("factory_version"),
-        "token_decimals": _int(arguments, "token_decimals"),
-        "currency_decimals": _int(arguments, "currency_decimals"),
-        "auction_steps_data": arguments.get("auction_steps_data"),
-        "validation_hook": arguments.get("validation_hook"),
-        "currency": arguments.get("currency"),
-        "currency_flags": arguments.get("currency_flags") or [],
-        "token_flags": arguments.get("token_flags") or [],
-    }
-    for key in ["current_block", "start_block", "end_block", "claim_block", "floor_price_q96",
-                "tick_spacing_q96", "total_supply", "required_currency_raised"]:
-        params[key] = _uint(arguments, key)
-    for key in ["currency_raised", "auction_token_balance"]:
-        value = _uint(arguments, key, required=False)
-        if value is not None:
-            params[key] = value
-    if arguments.get("seconds_per_block") is not None:
-        params["seconds_per_block"] = Fraction(str(arguments["seconds_per_block"]))
-    if arguments.get("reference_price") is not None:
-        params["reference_price"] = arguments["reference_price"]
-    return vet_auction(params)
+    live = {"chain_id": _int(arguments, "chain_id")}
+    if arguments.get("auction_created") is not None:
+        live.update({
+            "current_block": _uint(arguments, "current_block"),
+            "token_decimals": _int(arguments, "token_decimals"),
+            "currency_decimals": _int(arguments, "currency_decimals"),
+            "currency_flags": arguments.get("currency_flags") or [],
+            "token_flags": arguments.get("token_flags") or [],
+        })
+        for key in ["currency_raised", "auction_token_balance"]:
+            value = _uint(arguments, key, required=False)
+            if value is not None:
+                live[key] = value
+        if arguments.get("seconds_per_block") is not None:
+            live["seconds_per_block"] = Fraction(str(arguments["seconds_per_block"]))
+        if arguments.get("reference_price") is not None:
+            live["reference_price"] = arguments["reference_price"]
+    return vet_auction_from_log(arguments.get("auction"), arguments.get("auction_created"), live)
 
 
 HANDLERS = {

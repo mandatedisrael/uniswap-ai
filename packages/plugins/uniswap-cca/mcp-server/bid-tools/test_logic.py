@@ -441,6 +441,16 @@ def test_vet_token_flags_and_decimals():
     assert s["token_decimals"] == "warn"
 
 
+def test_vet_currency():
+    usdc_base = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    assert statuses(vet_auction(healthy_auction()))["currency"] == "pass"  # native by default
+    assert statuses(vet_auction(healthy_auction(currency=usdc_base)))["currency"] == "pass"
+    # The real Ethereum auction whose currency is Base USDC's address (no code on Ethereum).
+    report = vet_auction(healthy_auction(currency=usdc_base, currency_flags=["no_code"]))
+    assert report["verdict"] == "fail" and statuses(report)["currency"] == "fail"
+    assert statuses(vet_auction(healthy_auction(currency="0x12")))["currency"] == "fail"
+
+
 def test_vet_validation_hook():
     hook = "0x1111111111111111111111111111111111111111"
     assert statuses(vet_auction(healthy_auction(validation_hook=hook)))["validation_hook"] == "warn"

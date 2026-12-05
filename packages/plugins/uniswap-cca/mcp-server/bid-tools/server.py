@@ -168,6 +168,8 @@ async def list_tools() -> list[Tool]:
                     "currency_decimals": DECIMALS,
                     "auction_steps_data": {"type": "string", "pattern": "^0x[0-9a-fA-F]*$"},
                     "validation_hook": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
+                    "currency": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
+                    "currency_flags": {"type": "array", "items": {"type": "string", "enum": ["no_code"]}},
                     "seconds_per_block": PRICE,
                     "reference_price": PRICE,
                     "token_flags": {
@@ -178,7 +180,7 @@ async def list_tools() -> list[Tool]:
                 "required": [
                     "chain_id", "factory_version", "current_block", "start_block", "end_block", "claim_block",
                     "floor_price_q96", "tick_spacing_q96", "total_supply", "required_currency_raised",
-                    "token_decimals", "currency_decimals", "auction_steps_data", "validation_hook",
+                    "token_decimals", "currency_decimals", "auction_steps_data", "validation_hook", "currency",
                 ],
             },
         ),
@@ -231,6 +233,8 @@ def _vet_auction(arguments: dict) -> dict:
         "currency_decimals": _int(arguments, "currency_decimals"),
         "auction_steps_data": arguments.get("auction_steps_data"),
         "validation_hook": arguments.get("validation_hook"),
+        "currency": arguments.get("currency"),
+        "currency_flags": arguments.get("currency_flags") or [],
         "token_flags": arguments.get("token_flags") or [],
     }
     for key in ["current_block", "start_block", "end_block", "claim_block", "floor_price_q96",

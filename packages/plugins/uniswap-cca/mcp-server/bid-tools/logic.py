@@ -537,7 +537,9 @@ def vet_auction(params: dict) -> dict:
       floor_price_q96, tick_spacing_q96, total_supply, required_currency_raised,
       token_decimals, currency_decimals, auction_steps_data (hex str),
       validation_hook (address str),
+      currency (address str; the zero address means native ETH),
       optional: seconds_per_block (Fraction/int), currency_raised,
+      currency_flags (list of str: 'no_code'),
       reference_price (decimal str, currency per token, from a source the user trusts),
       token_flags (list of str: 'fee_on_transfer', 'no_code', 'unverified').
 
@@ -581,6 +583,18 @@ def vet_auction(params: dict) -> dict:
         add("token", FAIL, "The token takes a fee on transfer, which the CCA does not support.")
     if "unverified" in flags:
         add("token_source", WARN, "The token's source code is not verified on a block explorer.")
+    # A real case on Ethereum: an auction whose currency was set to Base's USDC
+    # address, which has no code on Ethereum.
+    currency = params.get("currency") or ZERO_ADDRESS
+    currency_flags = set(params.get("currency_flags") or [])
+    if not is_address(currency):
+        add("currency", FAIL, "Currency address is malformed.")
+    elif currency.lower() == ZERO_ADDRESS:
+        add("currency", PASS, "Bids are paid in the chain's native currency.")
+    elif "no_code" in currency_flags:
+        add("currency", FAIL, f"The currency {currency} has no contract code on this chain; it may be an address from another chain. Do not bid.")
+    else:
+        add("currency", PASS, f"Bids are paid in the ERC-20 token {currency}, through Permit2.")
     if token_decimals < MIN_TOKEN_DECIMALS:
         add("token_decimals", WARN, f"The token has {token_decimals} decimals; the CCA documents limitations below {MIN_TOKEN_DECIMALS}.")
 

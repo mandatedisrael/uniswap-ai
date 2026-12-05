@@ -9,6 +9,8 @@ Imports logic.py only (not server.py), so no MCP dependency is needed.
 from fractions import Fraction
 
 from logic import (
+    CHAINS,
+    FACTORIES,
     LOWER_TOTAL_SUPPLY_THRESHOLD,
     MAX_TOTAL_SUPPLY,
     MAX_V4_PRICE,
@@ -16,6 +18,12 @@ from logic import (
     Q96,
     align_to_tick,
     analyze_schedule,
+    block_time_for,
+    blocks_to_seconds,
+    describe_duration,
+    factory_version,
+    lens_supported,
+    measure_block_time,
     check_bid_price,
     decode_steps,
     format_decimal,
@@ -225,6 +233,45 @@ def test_sanitize_untrusted_text():
     long = sanitize_untrusted_text("x" * 200, max_length=10)
     assert long["display"] == "x" * 10 + "…" and "too long" in long["flags"]
     assert sanitize_untrusted_text(None)["flags"] == ["not text"]
+
+
+# --- Chains, factories and timing ---------------------------------------------------
+
+
+def test_factory_registry():
+    assert factory_version("0x000000001F26a0044BaA66024e7b6599c61963F8") == "v2.1.0"
+    assert factory_version("0x000000001f26a0044baa66024e7b6599c61963f8") == "v2.1.0"
+    assert factory_version("0xCCccCcCAE7503Cac057829BF2811De42E16e0bD5") == "v1.1.0"
+    assert factory_version("0x000000001F26a0044BaA66024e7b6599c61963F9") is None
+    assert factory_version("not an address") is None
+    assert all(is_address(a) for a in FACTORIES)
+    assert lens_supported("v2.1.0") and lens_supported("v2.0.0")
+    assert not lens_supported("v1.1.0") and not lens_supported("v1.0.0")
+
+
+def test_block_time():
+    assert measure_block_time(2000, 0, 10000) == Fraction(1, 5)
+    expect_error(ValueError, measure_block_time, 0, 10, 5)
+    expect_error(ValueError, measure_block_time, 10, 0, 0)
+    assert block_time_for(8453) == Fraction(1, 5)
+    assert block_time_for(8453, measured=Fraction(2)) == 2
+    expect_error(ValueError, block_time_for, 999)
+    expect_error(ValueError, block_time_for, 1, measured=0)
+    assert set(CHAINS) == {1, 8453, 130, 42161, 11155111}
+
+
+def test_base_two_day_auction_example():
+    # 86400 blocks was "2 days" at 2s blocks; at Base's 0.2s blocks it is 4h 48m.
+    seconds = blocks_to_seconds(86400, block_time_for(8453))
+    assert seconds == 17280
+    assert describe_duration(seconds) == "4h 48m"
+
+
+def test_describe_duration():
+    assert describe_duration(0) == "0s"
+    assert describe_duration(59) == "59s"
+    assert describe_duration(2 * 86400 + 3 * 3600 + 5) == "2d 3h"
+    assert describe_duration(45 * 60) == "45m"
 
 
 def main():

@@ -325,3 +325,83 @@ def sanitize_untrusted_text(value: str, max_length: int = 64) -> dict:
         flags.append("too long")
         cleaned = cleaned[:max_length] + "…"
     return {"display": cleaned, "flags": flags}
+
+
+# --- Chains, factories and timing -------------------------------------------------
+#
+# Factory and lens addresses come from the continuous-clearing-auction README
+# and were confirmed to have code on each chain below on 2026-12-05.
+# Block times are a fallback only: always prefer `measure_block_time` with live
+# block timestamps, because chains change their block time (Base moved from 2s
+# to 0.2s blocks).
+
+FACTORIES = {
+    "0x000000001F26a0044BaA66024e7b6599c61963F8": "v2.1.0",
+    "0x00cCa200BF124dBfA848937c553864f4B4CE0632": "v2.0.0",
+    "0xCCccCcCAE7503Cac057829BF2811De42E16e0bD5": "v1.1.0",
+    "0x0000ccaDF55C911a2FbC0BB9d2942Aa77c6FAa1D": "v1.0.0",
+}
+CCA_LENS = "0xc3C65F5453A3674aDb693cbdA3C842545cD30f53"
+PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+
+CHAINS = {
+    1: {"name": "Ethereum", "fallback_block_time": Fraction(12), "testnet": False},
+    8453: {"name": "Base", "fallback_block_time": Fraction(1, 5), "testnet": False},
+    130: {"name": "Unichain", "fallback_block_time": Fraction(1), "testnet": False},
+    42161: {"name": "Arbitrum One", "fallback_block_time": Fraction(1, 4), "testnet": False},
+    11155111: {"name": "Sepolia", "fallback_block_time": Fraction(12), "testnet": True},
+}
+
+
+def factory_version(factory_address: str):
+    """Return the CCA version for an official factory address, or None. Case-insensitive."""
+    if not is_address(factory_address):
+        return None
+    for address, version in FACTORIES.items():
+        if address.lower() == factory_address.lower():
+            return version
+    return None
+
+
+def lens_supported(version: str) -> bool:
+    """CCALens reads the v2 interface; auctions from v1.x factories are read directly."""
+    return version in ("v2.0.0", "v2.1.0")
+
+
+def measure_block_time(newer_timestamp: int, older_timestamp: int, block_span: int) -> Fraction:
+    """Average seconds per block between two blocks `block_span` apart."""
+    for name, value in [("newer_timestamp", newer_timestamp), ("older_timestamp", older_timestamp), ("block_span", block_span)]:
+        _check_uint(name, value)
+    if block_span == 0 or newer_timestamp < older_timestamp:
+        raise ValueError("need a positive block span and newer_timestamp >= older_timestamp")
+    return Fraction(newer_timestamp - older_timestamp, block_span)
+
+
+def block_time_for(chain_id: int, measured=None) -> Fraction:
+    """Use a measured block time when given, otherwise the chain's fallback."""
+    if measured is not None:
+        if Fraction(measured) <= 0:
+            raise ValueError("measured block time must be positive")
+        return Fraction(measured)
+    if chain_id not in CHAINS:
+        raise ValueError(f"unsupported chain id {chain_id}")
+    return CHAINS[chain_id]["fallback_block_time"]
+
+
+def blocks_to_seconds(blocks: int, seconds_per_block) -> int:
+    """Convert a block count to whole seconds (rounded down)."""
+    _check_uint("blocks", blocks)
+    value = Fraction(blocks) * Fraction(seconds_per_block)
+    return value.numerator // value.denominator
+
+
+def describe_duration(seconds: int) -> str:
+    """Human-readable duration, for example '2d 3h' or '45m'."""
+    _check_uint("seconds", seconds)
+    days, rem = divmod(seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, secs = divmod(rem, 60)
+    parts = [f"{v}{u}" for v, u in [(days, "d"), (hours, "h"), (minutes, "m")] if v]
+    if not parts:
+        return f"{secs}s"
+    return " ".join(parts[:2])

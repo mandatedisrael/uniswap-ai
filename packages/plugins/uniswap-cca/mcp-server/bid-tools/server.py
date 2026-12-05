@@ -20,7 +20,9 @@ from mcp.types import TextContent, Tool
 from logic import (
     analyze_schedule,
     check_bid_price,
+    decode_auction_created,
     decode_steps,
+    is_address,
     format_decimal,
     is_uint_string,
     lowest_valid_bid_price,
@@ -144,6 +146,31 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="verify_auction_created",
+            description=(
+                "Prove an auction was created by an official CCA factory and read its full configuration. "
+                "Pass the AuctionCreated log (emitter address, topics, data) exactly as returned by "
+                "eth_getTransactionReceipt or eth_getLogs, plus the auction address being checked. Fails unless the "
+                "log came from an official factory and names that exact auction. Returns the factory version, token, "
+                "total supply and AuctionParameters, including requiredCurrencyRaised, which has no on-chain getter."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
+                    "emitter": {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"},
+                    "topics": {
+                        "type": "array",
+                        "items": {"type": "string", "pattern": "^0x[0-9a-fA-F]{64}$"},
+                        "minItems": 3,
+                        "maxItems": 3,
+                    },
+                    "data": {"type": "string", "pattern": "^0x([0-9a-fA-F]{2})*$"},
+                },
+                "required": ["auction", "emitter", "topics", "data"],
+            },
+        ),
+        Tool(
             name="vet_auction",
             description=(
                 "Vet a CCA auction before bidding. Returns a verdict (pass, warn or fail) and one check per risk the "
@@ -225,6 +252,16 @@ def _decode_supply_schedule(arguments: dict) -> dict:
     return analyze_schedule(steps, _uint(arguments, "start_block"), _uint(arguments, "end_block"))
 
 
+def _verify_auction_created(arguments: dict) -> dict:
+    auction = arguments.get("auction")
+    if not is_address(auction):
+        raise ValueError("auction must be a 0x-prefixed 40-hex-digit address")
+    decoded = decode_auction_created(arguments.get("emitter"), arguments.get("topics"), arguments.get("data"))
+    if decoded["auction"] != auction.lower():
+        raise ValueError("this AuctionCreated log is for a different auction")
+    return decoded
+
+
 def _vet_auction(arguments: dict) -> dict:
     params = {
         "chain_id": _int(arguments, "chain_id"),
@@ -254,6 +291,7 @@ HANDLERS = {
     "convert_price": _convert_price,
     "plan_bid_price": _plan_bid_price,
     "decode_supply_schedule": _decode_supply_schedule,
+    "verify_auction_created": _verify_auction_created,
     "vet_auction": _vet_auction,
 }
 

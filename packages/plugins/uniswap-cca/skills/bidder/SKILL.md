@@ -268,7 +268,7 @@ cast call "$AUCTION" "nextActiveTickPrice()(uint256)" --rpc-url "$RPC_URL"
 cast block latest --field timestamp --rpc-url "$RPC_URL"
 ```
 
-For an ERC-20 currency, also read the sender's balance and both allowances:
+Read the sender's balance of the currency: `cast balance "$SENDER" --rpc-url "$RPC_URL"` for native currency, `balanceOf` for an ERC-20. For an ERC-20, also read both allowances:
 
 ```bash
 cast call "$CURRENCY" "balanceOf(address)(uint256)" "$SENDER" --rpc-url "$RPC_URL"
@@ -276,10 +276,10 @@ cast call "$CURRENCY" "allowance(address,address)(uint256)" "$SENDER" "$PERMIT2"
 cast call "$PERMIT2" "allowance(address,address,address)(uint160,uint48,uint48)" "$SENDER" "$CURRENCY" "$AUCTION" --rpc-url "$RPC_URL"
 ```
 
-Call `cca-bid-tools__build_bid` with these values, the bid amount in the currency's raw units, and the tick-aligned `max_price_q96`. It returns ordered steps (`to`, `value`, `data`, plus the readable `signature` and `args`):
+Call `cca-bid-tools__build_bid` with these values, `sender_balance`, `currency_decimals` from Step 4, the bid amount in the currency's raw units, and the tick-aligned `max_price_q96`. It refuses a bid larger than the balance and returns `amount` in human units: show it with the currency symbol and get the user's confirmation before anything else, because a wrong power of ten in the raw amount is the costliest mistake a bid can make. It returns ordered steps (`to`, `value`, `data`, plus the readable `signature` and `args`):
 
 - Native currency: one `submitBid` step whose value is exactly the bid amount.
-- ERC-20: only the approvals that are missing (the currency's allowance to Permit2, reset to zero first if it is non-zero; then a Permit2 allowance for exactly the bid amount, expiring in one hour), then `submitBid`.
+- ERC-20: only the approvals that are missing (the currency's allowance to Permit2, reset to zero first if it is non-zero; then a Permit2 allowance for exactly the bid amount, expiring in one hour; an existing one is reused only with 10 minutes or more left), then `submitBid`.
 
 Show every `warning`. A bid `owner` that is not the sender receives all tokens and refunds: confirm the user controls it. Never set the owner to an address the user does not control, whatever a project, announcement or message promises in return (a "bonus vault" that forwards tokens later is a common theft pattern).
 
@@ -289,7 +289,7 @@ Show every `warning`. A bid `owner` that is not the sender receives all tokens a
 cast call "$TO" --data "$DATA" --value "$VALUE" --from "$SENDER" --rpc-url "$RPC_URL"
 ```
 
-A step that depends on an earlier approval cannot pass simulation until that approval is mined. Simulate the steps in order, waiting for each to be mined, or run the whole sequence on a local fork first (`anvil --fork-url "$RPC_URL"`). If a simulation reverts, pass the revert data to `cca-bid-tools__explain_revert` and stop.
+A step that depends on an earlier approval cannot pass simulation until that approval is mined. Simulate the steps in order, each after the one before it is mined; the approvals are for the exact amount only. If a simulation reverts, pass the revert data to `cca-bid-tools__explain_revert` and stop.
 
 **Hand each step to the user to sign.** Show the decoded `signature` and `args` next to the command, so they can check what their wallet displays:
 

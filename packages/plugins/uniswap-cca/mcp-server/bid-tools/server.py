@@ -215,9 +215,11 @@ async def list_tools() -> list[Tool]:
             name="build_bid",
             description=(
                 "Build the unsigned transactions for one bid: any missing ERC-20 and Permit2 approvals (exact amount, "
-                "one-hour Permit2 expiry), then submitBid. max_price_q96 must already be tick-aligned (use "
-                "plan_bid_price). Each step has to, value, data; simulate every step with eth_call before the user "
-                "signs. Never signs or sends."
+                "one-hour Permit2 expiry; an existing approval is reused only with 10 minutes or more left), then "
+                "submitBid. max_price_q96 must already be tick-aligned (use plan_bid_price). sender_balance is the "
+                "sender's raw balance of the currency (native or ERC-20); the bid is refused if it is short. Returns "
+                "'amount' in human units: show it to the user to confirm before they sign. Each step has to, value, "
+                "data; simulate every step with eth_call before the user signs. Never signs or sends."
             ),
             inputSchema={
                 "type": "object",
@@ -236,9 +238,10 @@ async def list_tools() -> list[Tool]:
                     "permit2_expiration": UINT,
                     "current_timestamp": UINT,
                     "sender_balance": UINT,
+                    "currency_decimals": DECIMALS,
                 },
-                "required": ["auction", "currency", "sender", "owner", "amount", "max_price_q96",
-                             "floor_price_q96", "next_active_tick_price_q96"],
+                "required": ["auction", "currency", "sender", "owner", "amount", "currency_decimals",
+                             "sender_balance", "max_price_q96", "floor_price_q96", "next_active_tick_price_q96"],
             },
         ),
         Tool(
@@ -450,8 +453,8 @@ def _build_bid(arguments: dict) -> dict:
     params.update(_uints(arguments, [
         "amount", "max_price_q96", "floor_price_q96", "next_active_tick_price_q96", "erc20_allowance_to_permit2",
         "permit2_amount", "permit2_expiration", "current_timestamp", "sender_balance",
-    ], optional=("erc20_allowance_to_permit2", "permit2_amount", "permit2_expiration", "current_timestamp",
-                 "sender_balance")))
+    ], optional=("erc20_allowance_to_permit2", "permit2_amount", "permit2_expiration", "current_timestamp")))
+    params["currency_decimals"] = _int(arguments, "currency_decimals")
     return build_bid(params)
 
 

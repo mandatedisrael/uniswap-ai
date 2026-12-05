@@ -90,7 +90,7 @@ def bid_params(**overrides):
         "auction": AUCTION, "currency": USDC, "sender": OWNER, "owner": OWNER, "amount": 2_000_000_000,
         "max_price_q96": 2 * FLOOR, "floor_price_q96": FLOOR, "next_active_tick_price_q96": MAX_TICK_PTR,
         "erc20_allowance_to_permit2": 0, "permit2_amount": 0, "permit2_expiration": 0,
-        "current_timestamp": 1_800_000_000,
+        "current_timestamp": 1_800_000_000, "currency_decimals": 6, "sender_balance": 10**30,
     }
     params.update(overrides)
     return params
@@ -101,7 +101,7 @@ def test_native_bid_sends_value():
     assert len(result["steps"]) == 1
     step = result["steps"][0]
     assert step["to"] == AUCTION and step["value"] == 10**18 and step["data"].startswith("0xa52c8728")
-    assert result["warnings"] == []
+    assert len(result["warnings"]) == 1 and "gas" in result["warnings"][0]
 
 
 def test_erc20_bid_needs_both_approvals():
@@ -121,10 +121,21 @@ def test_erc20_resets_nonzero_allowance_first():
 
 def test_erc20_skips_approvals_already_in_place():
     params = bid_params(erc20_allowance_to_permit2=2_000_000_000, permit2_amount=2_000_000_000,
-                        permit2_expiration=1_800_000_100)
+                        permit2_expiration=1_800_000_600)
     assert [s["signature"] for s in build_bid(params)["steps"]] == ["submitBid(uint256,uint128,address,uint256,bytes)"]
-    expired = dict(params, permit2_expiration=1_800_000_000)
-    assert len(build_bid(expired)["steps"]) == 2
+    # An approval with under 10 minutes left could expire before the bid is mined: renew it.
+    for expiration in [1_800_000_000, 1_800_000_599]:
+        assert len(build_bid(dict(params, permit2_expiration=expiration))["steps"]) == 2
+
+
+def test_bid_returns_the_human_amount():
+    assert build_bid(bid_params())["amount"] == "2000"
+    assert build_bid(bid_params(currency=NATIVE, amount=15 * 10**17, currency_decimals=18))["amount"] == "1.5"
+    assert build_bid(bid_params(amount=1, currency_decimals=6))["amount"] == "0.000001"
+
+
+def test_native_bid_checks_the_balance():
+    expect_error(build_bid, bid_params(currency=NATIVE, amount=10**18, currency_decimals=18, sender_balance=10**17))
 
 
 def test_owner_different_from_sender_warns():
@@ -140,6 +151,9 @@ def test_bid_rejects_bad_inputs():
     expect_error(build_bid, bid_params(sender="0x12"))
     expect_error(build_bid, bid_params(sender_balance=1))
     expect_error(build_bid, bid_params(hook_data="0x1"))
+    expect_error(build_bid, bid_params(currency_decimals=None))
+    expect_error(build_bid, bid_params(currency_decimals=37))
+    expect_error(build_bid, bid_params(sender_balance=None))
 
 
 # --- Exits and claims ------------------------------------------------------------------

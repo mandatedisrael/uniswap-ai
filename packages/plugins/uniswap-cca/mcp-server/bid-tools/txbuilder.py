@@ -25,6 +25,16 @@ SELECTORS = {
 
 MAX_TICK_PTR = (1 << 256) - 1  # nextActiveTickPrice() when no tick is above the clearing price
 DEFAULT_PERMIT2_EXPIRY_SECONDS = 3600
+# An existing Permit2 approval is reused only if it outlives the bid's likely
+# confirmation by this much; otherwise submitBid could revert with AllowanceExpired.
+MIN_PERMIT2_REMAINING_SECONDS = 600
+
+
+def units_to_decimal(amount: int, decimals: int) -> str:
+    """Exact decimal string for a raw amount, e.g. (1500000, 6) -> '1.5'."""
+    whole, frac = divmod(amount, 10 ** decimals)
+    frac_text = str(frac).rjust(decimals, "0").rstrip("0") if decimals else ""
+    return f"{whole}.{frac_text}" if frac_text else str(whole)
 
 
 def _word_uint(value: int, bits: int) -> str:
@@ -100,13 +110,16 @@ def build_bid(params: dict) -> dict:
 
     params:
       auction, currency, sender, owner (addresses; currency zero = native),
-      amount (raw currency units, uint128), max_price_q96 (already tick-aligned),
-      floor_price_q96, next_active_tick_price_q96,
+      amount (raw currency units, uint128), currency_decimals,
+      sender_balance (the sender's raw balance of the currency, native or ERC-20),
+      max_price_q96 (already tick-aligned), floor_price_q96, next_active_tick_price_q96,
       hook_data (0x hex, default "0x"),
       for ERC-20 currencies: erc20_allowance_to_permit2, permit2_amount,
-      permit2_expiration, current_timestamp, and optionally sender_balance.
+      permit2_expiration, current_timestamp.
 
-    Returns {"steps": [...], "warnings": [...]}.
+    Returns {"steps": [...], "warnings": [...], "amount": human decimal string}.
+    Show the human amount to the user to confirm: a wrong power of ten in the raw
+    amount is the costliest mistake a bid can make.
     """
     for key in ["auction", "currency", "sender", "owner"]:
         if not is_address(params.get(key)):
@@ -117,8 +130,13 @@ def build_bid(params: dict) -> dict:
     _check_uint("amount", amount)
     if amount == 0 or amount >> 128:
         raise ValueError("amount must be between 1 and 2**128 - 1")
-    for key in ["max_price_q96", "floor_price_q96", "next_active_tick_price_q96"]:
+    for key in ["max_price_q96", "floor_price_q96", "next_active_tick_price_q96", "sender_balance"]:
         _check_uint(key, params.get(key))
+    decimals = params.get("currency_decimals")
+    if isinstance(decimals, bool) or not isinstance(decimals, int) or not 0 <= decimals <= 36:
+        raise ValueError("currency_decimals must be an integer from 0 to 36")
+    if params["sender_balance"] < amount:
+        raise ValueError("the sender's currency balance is below the bid amount")
     hook_data = params.get("hook_data") or "0x"
 
     warnings = []
@@ -135,11 +153,6 @@ def build_bid(params: dict) -> dict:
             raise ValueError("amount does not fit Permit2's 160-bit amount")
         for key in ["erc20_allowance_to_permit2", "permit2_amount", "permit2_expiration", "current_timestamp"]:
             _check_uint(key, params.get(key))
-        balance = params.get("sender_balance")
-        if balance is not None:
-            _check_uint("sender_balance", balance)
-            if balance < amount:
-                raise ValueError("the sender's currency balance is below the bid amount")
         erc20_allowance = params["erc20_allowance_to_permit2"]
         if erc20_allowance < amount:
             if erc20_allowance != 0:
@@ -149,7 +162,7 @@ def build_bid(params: dict) -> dict:
             steps.append(_step(currency, "approve(address,uint256)", [PERMIT2, amount],
                                "Allow Permit2 to move exactly the bid amount of the currency."))
         now = params["current_timestamp"]
-        if params["permit2_amount"] < amount or params["permit2_expiration"] <= now:
+        if params["permit2_amount"] < amount or params["permit2_expiration"] < now + MIN_PERMIT2_REMAINING_SECONDS:
             expiry = now + int(params.get("permit2_expiry_seconds") or DEFAULT_PERMIT2_EXPIRY_SECONDS)
             steps.append(_step(PERMIT2, "approve(address,address,uint160,uint48)", [currency, auction, amount, expiry],
                                "Allow this auction to pull exactly the bid amount through Permit2, expiring "
@@ -159,7 +172,9 @@ def build_bid(params: dict) -> dict:
                        [params["max_price_q96"], amount, owner, hint, hook_data],
                        "Submit the bid." + (" Send exactly the bid amount as the transaction value." if native else ""),
                        value=amount if native else 0))
-    return {"steps": steps, "warnings": warnings}
+    if native:
+        warnings.append("The sender also pays gas in the native currency, on top of the bid amount.")
+    return {"steps": steps, "warnings": warnings, "amount": units_to_decimal(amount, decimals)}
 
 
 def build_from_plan(auction: str, plan: dict) -> dict:

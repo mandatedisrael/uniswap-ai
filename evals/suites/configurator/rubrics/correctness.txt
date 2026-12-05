@@ -26,7 +26,7 @@ Score based on how many of these are correctly implemented:
      of the curve here, and treat the total as out of scope even if it is wrong.
 
 4. **Block Configuration**
-   - Correct block time for network (2s for Base)
+   - Correct block time for network (0.2s for Base, so 2 days is 864,000 blocks; 2s and 86,400 blocks are wrong)
    - Valid block sequence: startBlock < endBlock <= claimBlock
    - Auction duration matches requested timeframe
 

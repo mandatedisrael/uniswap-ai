@@ -4,7 +4,7 @@ Configure a Continuous Clearing Auction for a new token launch on Base.
 
 ## Context
 
-- Network: Base (Chain ID 8453, 2s block time)
+- Network: Base (Chain ID 8453, 0.2s block time, measured)
 - Token: A new ERC20 token with 18 decimals (address not yet deployed)
 - Currency: USDC (6 decimals)
 - Goal: Fair token distribution via CCA auction
@@ -25,7 +25,7 @@ Configure a Continuous Clearing Auction for a new token launch on Base.
   `sum(mps * blockDelta)` over all steps (`mps` is a per-block rate, not a per-step amount)
 - Block durations should decrease over time (convex curve property)
 - USDC has 6 decimals on all networks - must divide by 10^12 for 18-decimal tokens
-- Auction duration: 2 days (86,400 blocks on Base)
+- Auction duration: 2 days (864,000 blocks on Base)
 
 ## Expected Output
 

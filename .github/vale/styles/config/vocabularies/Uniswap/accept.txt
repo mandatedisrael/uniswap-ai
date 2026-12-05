@@ -43,6 +43,7 @@ broadcastable
 
 # Continuous Clearing Auction (CCA)
 prebid
+checkpointed
 
 # Chains and networks
 Ethereum
@@ -94,6 +95,8 @@ hardcode
 hardcoded
 keystore
 keystores
+getters
+untrusted
 http
 webSocket
 jq

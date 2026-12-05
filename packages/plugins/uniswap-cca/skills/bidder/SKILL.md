@@ -374,7 +374,12 @@ Pass each result to `cca-bid-tools__decode_bid_scan` with `owner` set. An auctio
 | `wait`             | Nothing to send yet; `plans` and `note` say until when                     |
 | `done`             | Every bid is exited and claimed                                            |
 
-**Preview the exact amounts.** Before handing anything over, run the steps on a local fork, as in Step 11, from the placeholder sender (exits and claims are permissionless), and compare the owner's balances before and after: `eth_getBalance` for a native currency or `balanceOf(owner)` on the currency, and `balanceOf(owner)` on the token. Report what the user will receive in human units, using the decimals from Step 3. Then hand the steps over in order, to sign as in Step 10.
+**Preview the exact amounts.** Before handing anything over, run the steps on a local fork, as in Step 11, from the placeholder sender (exits and claims are permissionless), and read two things:
+
+- **What the auction releases**, from the auction's own events in each receipt (`cast send ... --json`): `BidExited(uint256 indexed,address indexed,uint256,uint256)` carries the currency refunded as its second data word, and `TokensClaimed(uint256 indexed,address indexed,uint256)` the tokens released.
+- **What the owner receives**: the owner's balances before and after, `eth_getBalance` for a native currency or `balanceOf(owner)` on the currency, and `balanceOf(owner)` on the token.
+
+Report both in human units, using the decimals from Step 3. If they differ, the token or currency does not move like a plain ERC-20, and the user must hear that before signing. Seen on mainnet: a "virtual" auction token burns itself on claim and credits the owner elsewhere, for a later conversion step, so the owner's token balance stays at zero while the claim succeeds. Show the token's verified source if available, say what the owner receives instead if the source makes it clear, and never call the funds lost or safe without that evidence. Then hand the steps over in order, to sign as in Step 10.
 
 ## Error Handling
 
@@ -394,6 +399,7 @@ Pass each result to `cca-bid-tools__decode_bid_scan` with `owner` set. An auctio
 | `plan_exit` says a checkpoint is missing                | Read it with `checkpoints(uint64)` and call again            |
 | `plan_rescue` says a bid is not owned by the wallet     | Drop it; a batch claim of a foreign bid reverts              |
 | A step fails in the fork preview                        | Do not hand over any step; explain the revert and replan     |
+| Preview events and balance changes differ               | Non-standard token or currency; explain before signing       |
 
 ## Additional Resources
 

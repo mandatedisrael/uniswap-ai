@@ -95,6 +95,7 @@ Key facts the skill and `cca-bid-tools` rely on (verified on mainnet, 2026-12):
 - **Finding the creation transaction**: Blockscout's address API works for Ethereum, Unichain, and Sepolia (Base and Arbitrum explorers block scripts). Base publicnode and Arbitrum's official RPC serve full log history; many other public RPCs refuse old logs.
 - **Block times**: Base 0.2 s and Arbitrum about 0.25 s, not 2 s. The skill measures block time from recent blocks.
 - **Graduation**: Until the end block is checkpointed, `isGraduated()` reflects the last checkpoint, not the final one; seen on mainnet flipping from false to true at the final checkpoint. Read the final state on a fork before planning an exit.
+- **Non-standard tokens**: An auction token's `transfer` can do anything. Aztec's virtual token (auction `0x608c4e792c65f5527b3f70715dea44d3b302f4ee`) burns itself on claim and credits `pendingAtpBalance(owner)` instead, so the owner's token balance stays zero. Rescue previews compare the auction's `BidExited`/`TokensClaimed` events with balance changes and flag a mismatch.
 - **Finding bids**: Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`, same on every supported chain) reads 500 `bids(uint256)` per `eth_call`; no event logs needed.
 - **Bids**: ERC-20 currencies are pulled through Permit2; native currency must equal the bid amount. `bids(uint256)` returns `(startBlock, startCumulativeMps, exitedBlock, maxPrice, owner, amountQ96, tokensFilled)` in every version.
 

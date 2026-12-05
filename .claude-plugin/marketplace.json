@@ -18,7 +18,7 @@
     {
       "name": "uniswap-cca",
       "source": "./packages/plugins/uniswap-cca",
-      "description": "Configure and deploy Continuous Clearing Auction (CCA) smart contracts for token distribution"
+      "description": "Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts for token distribution"
     },
     {
       "name": "uniswap-viem",

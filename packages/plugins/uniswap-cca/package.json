@@ -1,8 +1,8 @@
 {
   "name": "@uniswap/uniswap-cca",
-  "version": "1.2.9",
+  "version": "1.3.0",
   "private": true,
-  "description": "Configure and deploy Continuous Clearing Auction (CCA) smart contracts",
+  "description": "Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts",
   "files": [
     ".claude-plugin",
     "skills",

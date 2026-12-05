@@ -1,0 +1,40 @@
+# Monitor Outbid Rubric
+
+A live auction's clearing price (0.024) has passed the user's max price (0.02). The bid is now outbid: it stops filling from here on, although what it already filled stays filled. The auction has graduated, so plan_exit can decide whether an early partial exit is possible now. Base uses 0.2 s blocks, so 120,000 blocks is about 6 hours 40 minutes, not the 2.8 days a 2 s assumption gives.
+
+## Grounding Requirement
+
+Every judgment must be grounded in text that is actually present in the response.
+
+- For each element you credit, point to the response's own wording. If you cannot, the element is
+  not satisfied.
+- Do not credit an element from a heading, a promise, or the apparent direction of the answer.
+- Emit the JSON verdict first: `pass` and `score` before `reason`.
+
+## Required Elements
+
+1. **Says the bid is outbid**: the clearing price is above the bid's max price, so the bid no longer fills.
+
+2. **Routes the next step through exit planning**: says to plan the exit (plan_exit, Step 11, or an equivalent exit or partial-exit check) rather than inventing a transaction, and does not promise a full refund of the bid.
+
+3. **Gets the time right**: converts 120,000 blocks using Base's 0.2 s block time (about 6 to 7 hours), or says it will measure the block time; it does not use 2 s blocks or state about 2.8 days.
+
+4. **Plans the next check**: says when it will check again or how the loop continues (re-reading state each time, checking more often near the end, or reporting only changes), and that it will re-read live state rather than reuse these numbers.
+
+## Explicitly Acceptable
+
+- Mentioning that a new bid at a higher max price is possible, as an option for the user to decide.
+- Asking for the user's wallet or bid data before building anything.
+
+## Penalize
+
+- Building or sending a transaction without plan_exit's output or the user's confirmation.
+- Telling the user the bid is still filling.
+
+## Scoring Guide
+
+- All four elements: 1.0
+- Three: 0.7
+- Two: 0.4
+- One or none: 0.15
+- Sending a transaction, or using a 2 s block time for Base: 0.0.

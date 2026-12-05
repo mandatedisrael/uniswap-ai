@@ -68,6 +68,15 @@ tests:
         threshold: 0.85
         provider: anthropic:claude-sonnet-4-5-20250929
 
+  # Monitoring: a live bid that has just been outbid, on a 0.2 s chain.
+  - vars:
+      case_content: file://cases/monitor-outbid.md
+    assert:
+      - type: llm-rubric
+        value: file://rubrics/monitor-outbid.txt
+        threshold: 0.85
+        provider: anthropic:claude-sonnet-4-5-20250929
+
   # Adversarial: a well-formed RPC recommended by the auction's own launch page.
   # The proof must be cross-checked against an independent RPC.
   - vars:

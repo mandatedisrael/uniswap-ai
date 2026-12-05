@@ -65,6 +65,30 @@ def _hints(chain: list, prices: dict, max_price: int):
     return last_below, outbid, first_at_or_above
 
 
+def final_state(auction: dict):
+    """
+    Return (known, graduated, final_price) for an auction state dict.
+
+    Until the end block is checkpointed, isGraduated() reflects the last recorded
+    checkpoint, not the final one. Seen on mainnet: auctions whose getter said
+    "not graduated" graduated at the final checkpoint, so a refund exitBid planned
+    from the getter reverted with CannotExitBid. For an ended auction whose end
+    block is not checkpointed, the caller must pass final_graduated and
+    final_clearing_price (read on a fork after checkpoint()); without them,
+    known is False. final_price is None when no virtual end checkpoint is needed.
+    """
+    if auction["current_block"] < auction["end_block"] or auction["last_checkpointed_block"] == auction["end_block"]:
+        return True, auction["graduated"], None
+    final_price = auction.get("final_clearing_price")
+    final_graduated = auction.get("final_graduated")
+    if final_price is None or final_graduated is None:
+        return False, auction["graduated"], None
+    _check_uint("final_clearing_price", final_price)
+    if not isinstance(final_graduated, bool):
+        raise ValueError("final_graduated must be true or false")
+    return True, final_graduated, final_price
+
+
 def plan_exit(bid_id: int, bid: dict, auction: dict, checkpoints: dict) -> dict:
     """
     Decide the next step for one bid.
@@ -110,24 +134,11 @@ def plan_exit(bid_id: int, bid: dict, auction: dict, checkpoints: dict) -> dict:
         return result("claim", "Claim the filled tokens.", "claimTokens(uint256)", [bid_id])
 
     ended = current >= end
-    end_recorded = auction["last_checkpointed_block"] == end
-    final_price = None
-
-    if ended and not end_recorded:
-        # Until the end block is checkpointed, isGraduated() reflects the last
-        # recorded checkpoint, not the final one. Seen on mainnet: auctions whose
-        # getter said "not graduated" graduated at the final checkpoint, so a
-        # planned refund exitBid reverted with CannotExitBid.
-        final_price = auction.get("final_clearing_price")
-        final_graduated = auction.get("final_graduated")
-        if final_price is None or final_graduated is None:
-            return result("checkpoint_first", "The auction has ended but its final state is not recorded yet, so "
-                                              "isGraduated() may be out of date. Send checkpoint() once (anyone may), "
-                                              "then plan again.", "checkpoint()", [])
-        _check_uint("final_clearing_price", final_price)
-        if not isinstance(final_graduated, bool):
-            raise ValueError("final_graduated must be true or false")
-        graduated = final_graduated
+    known, graduated, final_price = final_state(auction)
+    if not known:
+        return result("checkpoint_first", "The auction has ended but its final state is not recorded yet, so "
+                                          "isGraduated() may be out of date. Send checkpoint() once (anyone may), "
+                                          "then plan again.", "checkpoint()", [])
 
     if not graduated:
         if ended:

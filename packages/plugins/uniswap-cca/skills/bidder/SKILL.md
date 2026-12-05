@@ -1,7 +1,7 @@
 ---
 name: bidder
-description: Vet and monitor a Uniswap CCA (Continuous Clearing Auction) as a bidder. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "CCA clearing price", or pastes a CCA auction address.
-allowed-tools: Read, Bash(cast:*), Bash(curl:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert
+description: Vet, bid in, monitor, exit and claim from a Uniswap CCA (Continuous Clearing Auction) as a bidder, with unsigned transactions the user signs. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "exit my bid", "claim my tokens", "CCA clearing price", or pastes a CCA auction address.
+allowed-tools: Read, Bash(cast:*), Bash(curl:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch
 model: opus
 license: MIT
 metadata:
@@ -11,9 +11,9 @@ metadata:
 
 # CCA Bidder
 
-Vet a Continuous Clearing Auction before bidding, plan a valid bid price, and monitor the auction and the user's bids. This skill is for the bidder's side; `configurator` and `deployer` cover the creator's side.
+Vet a Continuous Clearing Auction before bidding, plan a valid bid price, build and simulate the bid, monitor it, and exit and claim when the time comes. This skill is for the bidder's side; `configurator` and `deployer` cover the creator's side.
 
-This version is **read-only**. It never signs or sends a transaction, never asks for a private key, and never runs `cast send`.
+The skill **never signs or sends** a transaction, never asks for a private key, and never runs `cast send`. It reads chain data, builds unsigned transactions, simulates them, and hands them to the user, who signs with their own wallet.
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 
@@ -50,8 +50,9 @@ Official factories (same address on every chain above):
 
 Every value that reaches a shell command MUST be validated first, then double-quoted. Quoting is the second layer, not the first.
 
-- **Addresses** (`$AUCTION`, `$TOKEN`, `$CURRENCY`, `$OWNER`): exactly `0x` followed by 40 hex characters. Nothing else.
-- **Integers** (blocks, bid ids, amounts): ASCII digits only.
+- **Addresses** (`$AUCTION`, `$TOKEN`, `$CURRENCY`, `$OWNER`, `$SENDER`, `$TO`): exactly `0x` followed by 40 hex characters. Nothing else. `$PERMIT2` is always `0x000000000022D473030F116dDEE9F6B43aC78BA3`.
+- **Integers** (blocks, bid ids, amounts, `$VALUE`): ASCII digits only.
+- **Calldata** (`$DATA`): `0x` followed by an even number of hex characters, taken only from a `cca-bid-tools` result.
 - **Transaction hash** (`$TX_HASH`): exactly `0x` followed by 64 hex characters.
 - **RPC URL** (`$RPC_URL`): must start with `https://`, contain no whitespace, no `@`, and none of the characters below. A URL that needs an API key is exported into the environment by the user out of band and referenced only as `$RPC_URL`; never paste a key into command text.
 - **REJECT** any value containing `;`, `|`, `&`, `$`, `` ` ``, `(`, `)`, `>`, `<`, `\`, `'`, `"`, spaces, tabs or newlines. Abort and name the value and character that failed. Do not strip characters and continue.
@@ -77,6 +78,8 @@ Anything an auction creator controls is untrusted: token `name()` and `symbol()`
 7. Report
 8. Plan a bid price (if asked)
 9. Monitor (if asked)
+10. Build and simulate a bid (if asked)
+11. Exit and claim (if asked)
 
 ### Step 1: Collect and Validate Inputs
 
@@ -230,7 +233,7 @@ Explain the mechanics plainly:
 - A bid at or below the clearing price cannot be placed.
 - If the clearing price rises above the bid's max price, the bid is outbid. Its unspent currency is refunded when it is exited, and tokens bought before it was outbid are kept.
 - ERC-20 currencies are pulled through Permit2 (`0x000000000022D473030F116dDEE9F6B43aC78BA3`). Native currency must be sent with the bid as exactly the bid amount.
-- Nothing can be exited before the auction graduates, unless it ends without graduating; tokens are claimed after the claim block.
+- Before the end block, only an outbid bid can be exited, and only once the auction has graduated. Every other bid is exited after the end block; if the auction never graduates, every bid is refunded in full. Tokens are claimed after the claim block.
 
 ### Step 9: Monitor (if asked)
 
@@ -255,19 +258,94 @@ cast logs --from-block "$FROM" --to-block "$TO" --address "$AUCTION" \
 
 On each check, report the clearing price against each bid's max price (in the money, at the clearing price, or outbid), currency raised against the requirement, graduation status, and blocks and time remaining. Re-read state on every check; never reuse an old clearing price.
 
+### Step 10: Build and Simulate a Bid (if asked)
+
+Only after a vetting report without `fail` and a price from Step 8. Read what the builder needs:
+
+```bash
+cast call "$AUCTION" "nextActiveTickPrice()(uint256)" --rpc-url "$RPC_URL"
+cast block latest --field timestamp --rpc-url "$RPC_URL"
+```
+
+For an ERC-20 currency, also read the sender's balance and both allowances:
+
+```bash
+cast call "$CURRENCY" "balanceOf(address)(uint256)" "$SENDER" --rpc-url "$RPC_URL"
+cast call "$CURRENCY" "allowance(address,address)(uint256)" "$SENDER" "$PERMIT2" --rpc-url "$RPC_URL"
+cast call "$PERMIT2" "allowance(address,address,address)(uint160,uint48,uint48)" "$SENDER" "$CURRENCY" "$AUCTION" --rpc-url "$RPC_URL"
+```
+
+Call `cca-bid-tools__build_bid` with these values, the bid amount in the currency's raw units, and the tick-aligned `max_price_q96`. It returns ordered steps (`to`, `value`, `data`, plus the readable `signature` and `args`):
+
+- Native currency: one `submitBid` step whose value is exactly the bid amount.
+- ERC-20: only the approvals that are missing (the currency's allowance to Permit2, reset to zero first if it is non-zero; then a Permit2 allowance for exactly the bid amount, expiring in one hour), then `submitBid`.
+
+Show every `warning`. A bid `owner` that is not the sender receives all tokens and refunds: confirm the user controls it.
+
+**Simulate every step before the user signs:**
+
+```bash
+cast call "$TO" --data "$DATA" --value "$VALUE" --from "$SENDER" --rpc-url "$RPC_URL"
+```
+
+A step that depends on an earlier approval cannot pass simulation until that approval is mined. Simulate the steps in order, waiting for each to be mined, or run the whole sequence on a local fork first (`anvil --fork-url "$RPC_URL"`). If a simulation reverts, pass the revert data to `cca-bid-tools__explain_revert` and stop.
+
+**Hand each step to the user to sign.** Show the decoded `signature` and `args` next to the command, so they can check what their wallet displays:
+
+```bash
+cast send "$TO" "$DATA" --value "$VALUE" --ledger --rpc-url "$RPC_URL"
+```
+
+Use `--account <keystore-name>` instead of `--ledger` for an encrypted keystore. `cast send` takes raw calldata in the signature position; it has no `--data` flag. The skill never runs this command itself.
+
+### Step 11: Exit and Claim (if asked)
+
+Read the bid (Step 9), the auction state (`endBlock`, `claimBlock`, `lastCheckpointedBlock`, `isGraduated`, current block), and every checkpoint from the bid's start block back from `lastCheckpointedBlock`, following `prev`:
+
+```bash
+cast call "$AUCTION" "lastCheckpointedBlock()(uint64)" --rpc-url "$RPC_URL"
+cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$BLOCK" --rpc-url "$RPC_URL"
+```
+
+Fields: clearing price, currency raised at the clearing price, cumulative MPS per price, cumulative MPS, `prev`, `next`. Stop when `prev` is below the bid's start block.
+
+If the auction has ended and `lastCheckpointedBlock` is not the end block, or it is live and you want to know whether the bid is outbid, simulate a checkpoint to get the clearing price the contract would use:
+
+```bash
+cast call "$AUCTION" "checkpoint()((uint256,uint256,uint256,uint24,uint64,uint64))" --rpc-url "$RPC_URL"
+```
+
+Pass its first field as `final_clearing_price` (ended) or `live_clearing_price` (live).
+
+Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
+
+| Action             | Meaning                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `exit`             | `exitBid`: the auction ended, and the bid was fully filled or the auction did not graduate          |
+| `exit_partial`     | `exitPartiallyFilledBid` with the two checkpoint hints: outbid, or cleared exactly at the max price |
+| `checkpoint_first` | The bid is outbid but no checkpoint records it yet; anyone may send `checkpoint()`, then plan again |
+| `claim`            | `claimTokens` after the claim block                                                                 |
+| `wait`             | Nothing can be done yet; the reason says until when                                                 |
+| `done`             | Nothing left to do                                                                                  |
+
+Exits and claims can be sent by anyone; tokens and refunds always go to the bid's owner. Simulate, then hand the transaction to the user to sign as in Step 10. After an exit is mined, plan again to get the claim. For several exited bids of one owner, `cca-bid-tools__build_claim_batch` claims them in one transaction.
+
 ## Error Handling
 
-| Situation                               | Action                                                  |
-| --------------------------------------- | ------------------------------------------------------- |
-| Input fails validation                  | Stop; name the value and the rule                       |
-| No code at the auction address          | Stop; wrong address or wrong chain                      |
-| No `AuctionCreated` log from a factory  | Treat as unofficial; verdict fail                       |
-| Getter disagrees with the decoded event | Stop and report the mismatch                            |
-| RPC rejects the log range               | Halve the window and retry                              |
-| RPC refuses old logs ("archive" errors) | Use Route B, or an RPC from the Route C table           |
-| RPC rate limit (HTTP 429)               | Wait, retry, or ask the user for another RPC            |
-| A call reverts                          | Pass the revert data to `cca-bid-tools__explain_revert` |
-| `CheckpointFailed()` from the CCA lens  | Expected before the start block; use the event instead  |
+| Situation                                               | Action                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| Input fails validation                                  | Stop; name the value and the rule                            |
+| No code at the auction address                          | Stop; wrong address or wrong chain                           |
+| No `AuctionCreated` log from a factory                  | Treat as unofficial; verdict fail                            |
+| Getter disagrees with the decoded event                 | Stop and report the mismatch                                 |
+| RPC rejects the log range                               | Halve the window and retry                                   |
+| RPC refuses old logs ("archive" errors)                 | Use Route B, or an RPC from the Route C table                |
+| RPC rate limit (HTTP 429)                               | Wait, retry, or ask the user for another RPC                 |
+| A call reverts                                          | Pass the revert data to `cca-bid-tools__explain_revert`      |
+| `CheckpointFailed()` from the CCA lens                  | Expected before the start block; use the event instead       |
+| A simulation reverts                                    | Explain it with `explain_revert`; never ask the user to sign |
+| Allowance or `TransferFromFailed` revert on `submitBid` | An approval step is missing or not mined yet; rebuild        |
+| `plan_exit` says a checkpoint is missing                | Read it with `checkpoints(uint64)` and call again            |
 
 ## Additional Resources
 

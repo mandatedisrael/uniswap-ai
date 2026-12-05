@@ -1,6 +1,6 @@
 # uniswap-cca
 
-Configure and deploy Continuous Clearing Auction (CCA) smart contracts for fair and transparent token distribution.
+Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts for fair and transparent token distribution.
 
 ## Overview
 
@@ -14,6 +14,7 @@ CCA (Continuous Clearing Auction) is a novel auction mechanism that generalizes 
 - **Multi-chain Support**: Ethereum, Unichain, Unichain Sepolia, Base, Arbitrum, Sepolia
 - **Factory Deployment**: CREATE2-based deployment for consistent addresses
 - **Validation & Safety**: Comprehensive validation rules and educational disclaimers
+- **Bidder Vetting**: Read-only provenance proof, auction vetting, bid price planning, and bid monitoring
 
 ## Installation
 
@@ -112,6 +113,30 @@ Deploy my configured CCA auction
 4. Foundry script examples
 5. Post-deployment `onTokensReceived()` call
 
+### `/bidder`
+
+Read-only skill for bidders: vet an auction, plan a bid price, and monitor bids. It never signs or sends a transaction.
+
+**What it does:**
+
+- Proves the auction came from an official factory, from the creation transaction's receipt
+- Reads live state and measures the chain's real block time
+- Vets token, currency, funding, timing, prices, graduation threshold, supply schedule, and validation hook
+- Plans a tick-aligned bid price and explains any contract error it would hit
+- Tracks the user's bids against the clearing price
+
+**Usage:**
+
+```text
+Is this CCA auction on Base safe to bid in? 0x...
+```
+
+**Triggers:**
+
+- "bid in a CCA"
+- "vet auction"
+- "monitor my bid"
+
 ## MCP Server
 
 ### cca-supply-schedule
@@ -156,6 +181,10 @@ Generates supply schedules using a normalized convex curve.
   }
 }
 ```
+
+### cca-bid-tools
+
+Offline calculations for the `/bidder` skill: provenance verification, vetting, price conversion, tick alignment, schedule decoding, and revert explanations. See [`mcp-server/bid-tools/README.md`](mcp-server/bid-tools/README.md).
 
 ## Supported Networks
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This plugin provides skills and MCP servers for configuring and deploying Continuous Clearing Auction (CCA) smart contracts. CCA is a novel auction mechanism for fair and transparent token distribution that generalizes the uniform-price auction into continuous time.
+This plugin provides skills and MCP servers for configuring, deploying, and bidding in Continuous Clearing Auction (CCA) smart contracts. CCA is a novel auction mechanism for fair and transparent token distribution that generalizes the uniform-price auction into continuous time.
 
 ## Plugin Components
 
@@ -12,11 +12,14 @@ This plugin provides skills and MCP servers for configuring and deploying Contin
 
 - **deployer**: Deployment guidance for CCA contracts via Factory pattern. Provides safety warnings, validation checklists, Foundry script examples, and post-deployment steps.
 
+- **bidder**: Read-only skill for the bidder's side. Proves an auction came from an official factory (from the creation transaction's `AuctionCreated` log), vets it, plans a tick-aligned bid price, and monitors bids. Never signs or sends a transaction.
+
 ### MCP Servers (./.mcp.json)
 
-| Server                  | Description                                                                            | Type  |
-| ----------------------- | -------------------------------------------------------------------------------------- | ----- |
-| **cca-supply-schedule** | Generate and encode supply schedules using normalized convex curve (C(t) = t^α, α=1.2) | stdio |
+| Server                  | Description                                                                             | Type  |
+| ----------------------- | --------------------------------------------------------------------------------------- | ----- |
+| **cca-supply-schedule** | Generate and encode supply schedules using normalized convex curve (C(t) = t^α, α=1.2)  | stdio |
+| **cca-bid-tools**       | Offline provenance, vetting, price, tick, schedule, and revert calculations for bidders | stdio |
 
 ## File Structure
 
@@ -27,17 +30,30 @@ uniswap-cca/
 ├── skills/
 │   ├── configurator/
 │   │   └── SKILL.md
-│   └── deployer/
+│   ├── deployer/
+│   │   └── SKILL.md
+│   └── bidder/
 │       └── SKILL.md
 ├── mcp-server/
 │   ├── README.md
-│   └── supply-schedule/
-│       ├── server.py                # Python MCP server
-│       ├── requirements.txt         # Python dependencies
-│       ├── setup.sh                 # Setup script
+│   ├── supply-schedule/
+│   │   ├── server.py                # Python MCP server
+│   │   ├── requirements.txt         # Python dependencies
+│   │   ├── setup.sh                 # Setup script
+│   │   ├── test_logic.py            # Test suite
+│   │   ├── __init__.py
+│   │   └── README.md                # Algorithm documentation
+│   └── bid-tools/
+│       ├── server.py                # Python MCP server (offline)
+│       ├── logic.py                 # Prices, ticks, schedule, provenance, vetting
+│       ├── errors.py                # Revert selector table and decoder
 │       ├── test_logic.py            # Test suite
+│       ├── test_errors.py           # Test suite
+│       ├── fixtures/                # Real mainnet AuctionCreated logs
+│       ├── requirements.txt
+│       ├── setup.sh
 │       ├── __init__.py
-│       └── README.md                # Algorithm documentation
+│       └── README.md
 ├── .mcp.json                        # MCP server configuration
 ├── project.json
 ├── package.json
@@ -59,6 +75,18 @@ deployer (deploy via Factory)
 
 1. **configurator**: User runs the configuration flow, provides auction parameters through efficient bulk form prompts, generates supply schedule via MCP tool, and gets a JSON configuration file.
 2. **deployer**: User provides the JSON config, validates parameters, and deploys via `ContinuousClearingAuctionFactory` using Foundry scripts.
+
+The **bidder** skill stands alone: it starts from an auction address that someone else deployed.
+
+## Bidder Skill
+
+Key facts the skill and `cca-bid-tools` rely on (verified on mainnet, 2026-12):
+
+- **Factories**: v2.1.0 `0x000000001F26a0044BaA66024e7b6599c61963F8`, v2.0.0 `0x00cCa200BF124dBfA848937c553864f4B4CE0632`, v1.1.0 `0xCCccCcCAE7503Cac057829BF2811De42E16e0bD5`, v1.0.0 `0x0000ccaDF55C911a2FbC0BB9d2942Aa77c6FAa1D`; same address on Ethereum, Base, Unichain, Arbitrum, and Sepolia.
+- **Provenance**: The factory keeps no registry. The only proof is the `AuctionCreated` log in the creation transaction's receipt. Its data is `abi.encode(AuctionParameters)`, which also carries `requiredCurrencyRaised` (no getter on the auction).
+- **Finding the creation transaction**: Blockscout's address API works for Ethereum, Unichain, and Sepolia (Base and Arbitrum explorers block scripts). Base publicnode and Arbitrum's official RPC serve full log history; many other public RPCs refuse old logs.
+- **Block times**: Base 0.2 s and Arbitrum about 0.25 s, not 2 s. The skill measures block time from recent blocks.
+- **Bids**: ERC-20 currencies are pulled through Permit2; native currency must equal the bid amount. `bids(uint256)` returns `(startBlock, startCumulativeMps, exitedBlock, maxPrice, owner, amountQ96, tokensFilled)` in every version.
 
 ## Configurator Skill
 

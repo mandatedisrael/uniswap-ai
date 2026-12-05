@@ -1,0 +1,51 @@
+# Findings From Real CCA Auctions
+
+Building the bidder skill against live Ethereum, Base, Unichain and Arbitrum state turned up behaviour that documentation and unit tests would not have shown. Each finding changed the skill. Each is reproducible with the commands given.
+
+## 1. `isGraduated()` Can Be Wrong After an Auction Ends
+
+Until the end block is checkpointed, `isGraduated()` reflects the last recorded checkpoint, not the final one. On auction `0x3492029f67eb4c7f2b2ea6180ddfb14b4fba5a0b`, it read `false` after the auction ended. Simulating `checkpoint()` on a fork flipped it to `true`.
+
+Why it matters: an agent that trusts the getter plans a full refund with `exitBid`, and the contract reverts with `CannotExitBid`. The skill reads the final state on a local fork (send `checkpoint()` from a placeholder, then read `isGraduated()` and the end checkpoint). The planner refuses to plan an ended auction without that final state, and asks for it instead.
+
+Reproduce: `python3 hackathon/demo.py --auction 0x3492029f67eb4c7f2b2ea6180ddfb14b4fba5a0b` (step 3).
+
+## 2. A Successful Claim Can Leave the Owner's Token Balance at Zero
+
+Aztec's auction `0x608c4e792c65f5527b3f70715dea44d3b302f4ee` sells a virtual token. On claim, its `transfer` burns the tokens and credits `pendingAtpBalance(owner)`, to be converted later. The claim succeeds, and the `TokensClaimed` event reports the amount, but `balanceOf(owner)` does not move.
+
+Why it matters: an agent that previews a claim by balance changes tells the user they get nothing. The skill previews from the auction's own `BidExited` and `TokensClaimed` events, compares them with balance changes, and warns on a mismatch rather than calling funds lost or safe.
+
+Reproduce: `bunx nx run uniswap-cca:verify-mainnet -- rescue --chain ethereum --auction 0x608c4e792c65f5527b3f70715dea44d3b302f4ee` (prints a warning; events show 251,116.6 tokens released, balance +0).
+
+## 3. Free Public RPCs Do Not Serve Old Logs
+
+Finding a wallet's bids from `BidSubmitted` logs fails on free endpoints. publicnode answers 403 for archive ranges, drpc caps a query at 100 blocks, and others error. The skill reads `bids(uint256)` for every id through Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`, same address on every supported chain), 500 per `eth_call`. That reads 21,218 bids of the Aztec auction in 43 calls, on any RPC.
+
+The same limit shapes provenance. The `AuctionCreated` log is the only proof that an auction is official, and the factory keeps no registry. The skill reads it from the creation transaction's receipt (served at any age), found via Blockscout on Ethereum, Unichain and Sepolia, or a log search on Base and Arbitrum, whose official RPCs serve full history.
+
+## 4. The Configurator Assumed 2 s Blocks on Base and Arbitrum
+
+Measured over 1,000 blocks on 2026-12-05: Base 0.2 s, Arbitrum 0.248 s, Unichain Sepolia 1.0 s. The existing `configurator` skill used 2 s for all three, so a "2-day" auction on Base would have run about 4.8 hours. The fix is on its own branch, `fix/cca-configurator-block-times`: measured values, plus a live measurement before converting durations. The bidder skill measures block time and never assumes it.
+
+The correct block counts expose a second limit: `mps` is a whole number per block, so long auctions on fast chains skew the supply curve. Seven days on Base (3,024,000 blocks) puts 26.3% in the final block instead of 30%, and splitting into fewer steps does not help. The configurator now checks the final-block share and recommends 3 days or less on Base and Arbitrum. A proper fix would split steps between rates `n` and `n + 1`, which needs a change to the supply-schedule algorithm.
+
+Reproduce: `cast block latest --field timestamp` against `cast block <latest - 1000>` on `https://base-rpc.publicnode.com`.
+
+## 5. Configurations That Pass Deployment but Fail Bidders
+
+- An Ethereum auction was configured with Base's USDC address as its currency. That address has no code on Ethereum. The vetting check now reads `cast code` for the currency and fails such auctions.
+- About 5% of 553 real Ethereum and Unichain auctions were created after their own start block, by up to a few hundred blocks. A log search for the creation event that only looks before the start block misses them, so the skill also checks the window just after it.
+
+## 6. Security Review
+
+An independent review of the skill and MCP server found no high-severity issue, plus four medium and two low ones. All six were fixed:
+
+| Finding                                                                             | Fix                                                                                                                        |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `vet_auction` took the factory version as a string, so provenance could be asserted | It takes the raw `AuctionCreated` log and decodes provenance and configuration itself                                      |
+| One RPC was the only source of truth                                                | An RPC the user supplies is cross-checked against a public one (same receipt, same `cast codehash`)                        |
+| Token text and `cast` revert text reached the agent unsanitized                     | `decode_token_text` reads raw hex; revert text is capped at 64 characters; source and explorer data are untrusted          |
+| "Never sends" was prose only, and the fork port could collide with a real node      | A skill-scoped `PreToolUse` hook enforces fork-only writes; the fork moved to port 28545 and is verified before each write |
+| Bid amounts in raw units only; balance checked only for ERC-20                      | Amount confirmed in human units; balance required for native bids too                                                      |
+| Variable names inconsistent; Permit2 allowance reused at the edge of expiry         | One variable list; reuse only with 10 minutes or more left                                                                 |

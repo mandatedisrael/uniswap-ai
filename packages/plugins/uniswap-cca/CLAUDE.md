@@ -58,6 +58,7 @@ uniswap-cca/
 │       ├── test_scan.py             # Test suite (real mainnet scan result)
 │       ├── test_rescue.py           # Test suite
 │       ├── fixtures/                # Real mainnet AuctionCreated logs and a bid scan
+│       ├── verify/                  # Opt-in mainnet check on an anvil fork (nx run uniswap-cca:verify-mainnet)
 │       ├── requirements.txt
 │       ├── setup.sh
 │       ├── __init__.py

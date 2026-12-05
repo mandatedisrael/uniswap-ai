@@ -32,6 +32,17 @@
         "parallel": false,
         "cwd": "packages/plugins/uniswap-cca/mcp-server"
       }
+    },
+    "verify-mainnet": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "python3 verify/verify_mainnet.py",
+        "cwd": "packages/plugins/uniswap-cca/mcp-server/bid-tools"
+      },
+      "metadata": {
+        "description": "Opt-in, network-using check of cca-bid-tools against real auctions on a local anvil fork. Not run in CI."
+      }
     }
   }
 }

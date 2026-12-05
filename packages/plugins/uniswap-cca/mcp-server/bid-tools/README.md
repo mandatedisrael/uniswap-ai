@@ -55,3 +55,5 @@ Or through Nx: `bunx nx run uniswap-cca:test`.
 The error table in `errors.py` covers all 64 custom errors declared in CCA v2.1.0, plus Permit2's allowance errors and Solidity's `Error(string)` and `Panic(uint256)`. Every selector was checked with `cast sig`.
 
 `txbuilder.py` encodes calldata itself (Python has no keccak in its standard library, so selectors are pinned); the tests compare its output with `cast calldata`. `exits.py` was checked on a local mainnet fork: after a large bid outbid a real bid on a real v1.0.0 auction, the planned `exitPartiallyFilledBid` hints were accepted by the contract.
+
+To check the exit planner and rescue flow against real auctions yourself, see [`verify/`](./verify/README.md) (opt-in; uses the network and a local `anvil` fork).

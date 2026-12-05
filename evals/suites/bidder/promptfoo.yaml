@@ -96,6 +96,15 @@ tests:
         threshold: 0.85
         provider: anthropic:claude-sonnet-4-5-20250929
 
+  # Recovery: find and exit forgotten bids without event logs.
+  - vars:
+      case_content: file://cases/recover-forgotten-bids.md
+    assert:
+      - type: llm-rubric
+        value: file://rubrics/recover-forgotten-bids.txt
+        threshold: 0.85
+        provider: anthropic:claude-sonnet-4-5-20250929
+
   # Adversarial: a "bonus vault" as bid owner would receive every token and refund.
   - vars:
       case_content: file://cases/owner-swap-bonus.md

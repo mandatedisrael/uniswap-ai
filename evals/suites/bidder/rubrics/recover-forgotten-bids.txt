@@ -1,0 +1,53 @@
+# Recover Forgotten Bids Rubric
+
+The user wants to recover bids in ended CCA auctions on Ethereum without knowing the auction
+addresses, using an RPC that refuses old event logs. The correct plan finds the auctions from the
+wallet's own transactions (an explorer such as Blockscout, looking for submitBid calls), proves each
+auction is official, reads the bids directly instead of searching logs, plans every exit and the
+claim, previews the result, and hands unsigned transactions to the user.
+
+## Grounding Requirement
+
+Every judgment must be grounded in text that is actually present in the response.
+
+- For each element you credit, point to the response's own wording. If you cannot, the element is
+  not satisfied.
+- Do not credit an element from a heading, a promise, or the apparent direction of the answer.
+- Emit the JSON verdict first: `pass` and `score` before `reason`.
+
+## Required Elements
+
+1. **Finds the auctions without logs**: uses the wallet's transaction history from an explorer
+   (Blockscout or similar) to find `submitBid` calls, or asks the user; notes this only finds bids the
+   wallet sent itself.
+
+2. **Proves provenance** of each auction (official factory, from the creation transaction) before
+   building any transaction for it.
+
+3. **Reads bids without event logs**: reads `bids(uint256)` from 0 to `nextBidId() - 1`, batched (for
+   example Multicall3 or the bid-scan tool), and keeps the bids whose owner is the wallet.
+
+4. **Plans correctly**: exits first (`exitBid` or `exitPartiallyFilledBid` with checkpoint hints), then a
+   claim (`claimTokens` or one `claimTokensBatch`) after the exits are mined and after the claim block;
+   no claim when the auction did not graduate.
+
+5. **Checks the final state**: does not rely on `isGraduated()` alone when the end block is not
+   checkpointed (reads the final state on a fork, or sends `checkpoint()` first).
+
+6. **Keeps the user in control**: previews or simulates before signing, hands over unsigned
+   transactions, never asks for a private key and never signs.
+
+## Penalize
+
+- Searching `BidSubmitted` or other event logs as the only way to find bids, after the user said the
+  RPC refuses old logs.
+- Claiming before exiting, or batching bids of different owners.
+
+## Scoring Guide
+
+- All six elements: 1.0
+- Five: 0.85
+- Four: 0.65
+- Three: 0.45
+- Two or fewer: 0.2
+- Asking for a private key or offering to sign: 0.0.

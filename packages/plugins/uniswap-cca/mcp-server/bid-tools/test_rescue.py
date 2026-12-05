@@ -50,6 +50,8 @@ def test_single_claim_uses_claim_tokens():
     out = plan_rescue(AUCTION, OWNER, auction(1200, 1000), CPS, [bid(3, exited=1001, filled=9)])
     assert [s["data"] for s in out["steps"]] == [CAST_CLAIM_3]
     assert "after the exits" not in out["steps"][0]["description"]
+    # Exited bids need no checkpoints at all.
+    assert plan_rescue(AUCTION, OWNER, auction(1200, 1000), {}, [bid(3, exited=1001, filled=9)])["steps"] == out["steps"]
 
 
 def test_already_claimed_bids_are_done():

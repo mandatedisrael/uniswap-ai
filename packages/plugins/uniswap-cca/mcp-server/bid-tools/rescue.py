@@ -19,7 +19,8 @@ def plan_rescue(auction_address: str, owner: str, auction: dict, checkpoints: di
     bids: [{"bid_id", "owner", "start_block", "exited_block", "max_price", "tokens_filled"}],
           as returned by decode_bid_scan. Every bid must belong to owner.
     auction, checkpoints: as for plan_exit; walk back until a checkpoint priced
-          below the lowest max_price among the bids, or the earliest start_block.
+          below the lowest max_price among the bids not exited yet, or the earliest
+          start_block among them. Exited bids need no checkpoints.
 
     Returns {"status", "steps", "plans", "summary"} where status is
     ready (steps to sign), checkpoint_first (send or fork-simulate checkpoint(),

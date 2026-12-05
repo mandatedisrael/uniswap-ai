@@ -365,7 +365,7 @@ cast call "$TO" --data "$DATA" --rpc-url "$RPC_URL"
 
 Pass each result to `cca-bid-tools__decode_bid_scan` with `owner` set. An auction with 20,000 bids takes about 40 calls.
 
-**Plan.** Read the auction state as in Step 11. Walk checkpoints back until one is priced below the lowest max price among the owner's bids (or the earliest start block), and get the final state on a fork if the end block is not checkpointed. Then call `cca-bid-tools__plan_rescue`:
+**Plan.** Read the auction state as in Step 11. Walk checkpoints back until one is priced below the lowest max price among the owner's bids that are not exited yet (or the earliest start block among them); exited bids need no checkpoints, and get the final state on a fork if the end block is not checkpointed. Then call `cca-bid-tools__plan_rescue`:
 
 | Status             | Meaning                                                                    |
 | ------------------ | -------------------------------------------------------------------------- |

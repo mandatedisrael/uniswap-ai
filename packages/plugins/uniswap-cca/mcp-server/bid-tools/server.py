@@ -305,7 +305,7 @@ async def list_tools() -> list[Tool]:
                 "Plan the recovery of every bid one owner has in one auction: plan each bid's exit, then return one "
                 "ordered list of unsigned transactions (exits, then one claim for all bids with tokens). Status is "
                 "ready, checkpoint_first, wait, or done. Pass bids from decode_bid_scan and checkpoints walked back "
-                "until one is priced below the lowest max price among the bids, or the earliest start block."
+                "until one is priced below the lowest max price among the bids not exited yet, or the earliest start block among them."
             ),
             inputSchema={
                 "type": "object",

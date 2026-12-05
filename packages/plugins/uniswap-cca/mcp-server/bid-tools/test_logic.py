@@ -453,6 +453,18 @@ def test_vet_token_flags_and_decimals():
     assert s["token_decimals"] == "warn"
 
 
+def test_vet_funding():
+    supply = healthy_auction()["total_supply"]
+    assert "funding" not in statuses(vet_auction(healthy_auction()))  # not checked unless given
+    assert statuses(vet_auction(healthy_auction(auction_token_balance=supply)))["funding"] == "pass"
+    assert statuses(vet_auction(healthy_auction(auction_token_balance=supply + 1)))["funding"] == "pass"
+    live_unfunded = vet_auction(healthy_auction(auction_token_balance=supply - 1))
+    assert live_unfunded["verdict"] == "fail" and statuses(live_unfunded)["funding"] == "fail"
+    not_started = vet_auction(healthy_auction(current_block=100, auction_token_balance=0))
+    assert statuses(not_started)["funding"] == "warn"
+    expect_error(ValueError, vet_auction, healthy_auction(auction_token_balance=-1))
+
+
 def test_vet_currency():
     usdc_base = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
     assert statuses(vet_auction(healthy_auction()))["currency"] == "pass"  # native by default

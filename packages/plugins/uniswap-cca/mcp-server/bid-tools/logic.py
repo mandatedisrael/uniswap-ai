@@ -539,6 +539,7 @@ def vet_auction(params: dict) -> dict:
       validation_hook (address str),
       currency (address str; the zero address means native ETH),
       optional: seconds_per_block (Fraction/int), currency_raised,
+      auction_token_balance (the auction's balance of its own token),
       currency_flags (list of str: 'no_code'),
       reference_price (decimal str, currency per token, from a source the user trusts),
       token_flags (list of str: 'fee_on_transfer', 'no_code', 'unverified').
@@ -614,6 +615,18 @@ def vet_auction(params: dict) -> dict:
         if claim_delay > LONG_CLAIM_DELAY_SECONDS:
             add("claim_delay", WARN, f"Tokens cannot be claimed until about {describe_duration(claim_delay)} after the auction ends.")
         facts["claim_delay"] = describe_duration(claim_delay)
+
+    # Funding: bids revert with TokensNotReceived until the auction holds its
+    # whole supply and onTokensReceived() (permissionless) has been called.
+    balance = params.get("auction_token_balance")
+    if balance is not None:
+        _check_uint("auction_token_balance", balance)
+        if balance >= supply:
+            add("funding", PASS, "The auction holds its full token supply.")
+        elif current < start:
+            add("funding", WARN, "The auction does not hold its token supply yet; bids will revert with TokensNotReceived until the creator funds it.")
+        else:
+            add("funding", FAIL, "The auction has started but does not hold its token supply; bids revert with TokensNotReceived.")
 
     # 4. Supply and price bounds.
     if supply == 0 or supply > MAX_TOTAL_SUPPLY:

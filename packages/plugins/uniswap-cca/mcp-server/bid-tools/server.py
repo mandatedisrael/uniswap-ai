@@ -207,6 +207,7 @@ async def list_tools() -> list[Tool]:
                     "total_supply": UINT,
                     "required_currency_raised": UINT,
                     "currency_raised": UINT,
+                    "auction_token_balance": UINT,
                     "token_decimals": DECIMALS,
                     "currency_decimals": DECIMALS,
                     "auction_steps_data": {"type": "string", "pattern": "^0x[0-9a-fA-F]*$"},
@@ -293,9 +294,10 @@ def _vet_auction(arguments: dict) -> dict:
     for key in ["current_block", "start_block", "end_block", "claim_block", "floor_price_q96",
                 "tick_spacing_q96", "total_supply", "required_currency_raised"]:
         params[key] = _uint(arguments, key)
-    raised = _uint(arguments, "currency_raised", required=False)
-    if raised is not None:
-        params["currency_raised"] = raised
+    for key in ["currency_raised", "auction_token_balance"]:
+        value = _uint(arguments, key, required=False)
+        if value is not None:
+            params[key] = value
     if arguments.get("seconds_per_block") is not None:
         params["seconds_per_block"] = Fraction(str(arguments["seconds_per_block"]))
     if arguments.get("reference_price") is not None:

@@ -1,0 +1,88 @@
+---
+title: CCA Bidder
+order: 6
+---
+
+# CCA Bidder
+
+Vet a Continuous Clearing Auction (CCA) before bidding, plan a valid bid price, and monitor the auction and your bids. This is the bidder's side of the CCA plugin; the [Configurator](./configurator) and [Deployer](./deployer) cover the creator's side.
+
+The skill is read-only: it never signs or sends a transaction and never asks for a private key.
+
+## Invocation
+
+```text
+/bidder
+```
+
+Or describe what you want:
+
+```text
+Is this CCA auction on Base safe to bid in? 0x...
+```
+
+## What It Does
+
+- **Proves provenance**: Confirms the auction was created by an official CCA factory from the `AuctionCreated` event in the creation transaction's receipt. Matching getters prove nothing, since anyone can deploy the same code.
+- **Vets the auction**: Checks token and currency contracts, funding, timing, claim delay, price bounds, tick spacing, floor price, graduation threshold, supply schedule, final-block share, and validation hook.
+- **Plans a bid price**: Converts a human price to Q96, snaps it down to the tick spacing, and names the contract error any problem would cause.
+- **Monitors bids**: Reports the clearing price against each of your bids, currency raised against the requirement, and time remaining.
+- **Explains reverts**: Turns revert data from any CCA, Permit2, or Solidity error into a meaning and a next step.
+
+## Workflow
+
+1. **Collect and validate inputs**: chain, auction address, RPC URL
+2. **Confirm the auction is a contract** on the expected chain
+3. **Prove provenance** and decode the full configuration from `AuctionCreated`
+4. **Read live state**: clearing price, currency raised, graduation, token and currency details
+5. **Measure block time** from recent blocks, never assumed
+6. **Vet** with the `vet_auction` tool
+7. **Report** a pass, warn, or fail verdict with facts
+8. **Plan a bid price** (on request)
+9. **Monitor** the auction and your bids (on request)
+
+## Finding the Creation Transaction
+
+The proof is always the receipt, read over RPC. The hash comes from the first route that works:
+
+| Route         | Chains                      | Source                                                                  |
+| ------------- | --------------------------- | ----------------------------------------------------------------------- |
+| User          | All                         | Hash or explorer link from the user                                     |
+| Explorer hint | Ethereum, Unichain, Sepolia | Blockscout `creation_transaction_hash` (a hint, then proved by receipt) |
+| Log search    | Base, Arbitrum              | RPCs that keep full log history                                         |
+
+Many public RPCs refuse logs older than a few thousand blocks, which is why log search is not the default everywhere.
+
+## MCP Tools
+
+The `cca-bid-tools` server is offline: no network access, no keys, pure calculation. Large integers are passed as decimal strings.
+
+| Tool                     | Purpose                                                             |
+| ------------------------ | ------------------------------------------------------------------- |
+| `verify_auction_created` | Verify an `AuctionCreated` log and decode `AuctionParameters`       |
+| `vet_auction`            | Run every bidder-side check and return a verdict                    |
+| `plan_bid_price`         | Turn a max price into a tick-aligned Q96 bid price                  |
+| `convert_price`          | Convert between human and Q96 prices                                |
+| `decode_supply_schedule` | Decode `auctionStepsData` and check it against the contract's rules |
+| `explain_revert`         | Explain revert data; unwraps validation hook reasons as untrusted   |
+
+## Supported Networks
+
+Ethereum, Base, Unichain, Arbitrum One, and Sepolia. All four official factories (v1.0.0 to v2.1.0) share one address on every chain listed.
+
+Block times are measured, not assumed: Base produces a block every 0.2 seconds and Arbitrum about every 0.25 seconds.
+
+## Safety
+
+- Every address, number, hash, and RPC URL is validated, then double-quoted, before it reaches a command.
+- Token names, symbols, and revert text are untrusted: shown only as inline code, never used in commands.
+- A validation hook can reject any bid; the skill never suggests a way around one.
+- A passing verdict means the auction is configured soundly, not that the token is worth buying. Before its first report, the skill shows an educational-use notice and points to the repo root `DISCLAIMER.md`.
+
+## Related Resources
+
+- [CCA Plugin](/plugins/uniswap-cca) - Parent plugin
+- [CCA Configurator](/skills/configurator) - Configure auction parameters
+- [CCA Deployer](/skills/deployer) - Deploy an auction
+- [CCA Repository](https://github.com/Uniswap/continuous-clearing-auction) - Source code
+- [Uniswap CCA Docs](https://docs.uniswap.org/contracts/liquidity-launchpad/CCA) - Official documentation

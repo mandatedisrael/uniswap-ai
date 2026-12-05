@@ -22,6 +22,7 @@ Skills are AI-powered capabilities that help you build on Uniswap. Each skill is
 | ------------------------------ | ----------------------------------------------- | --------------- |
 | [Configurator](./configurator) | Interactive CCA auction parameter configuration | `/configurator` |
 | [Deployer](./deployer)         | CCA contract deployment via Factory pattern     | `/deployer`     |
+| [Bidder](./bidder)             | Vet and monitor a CCA auction as a bidder       | `/bidder`       |
 
 ### uniswap-trading Plugin
 

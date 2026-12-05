@@ -5,7 +5,7 @@ order: 4
 
 # Uniswap CCA
 
-Configure and deploy Continuous Clearing Auction (CCA) smart contracts for token distribution.
+Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts for token distribution.
 
 ## Installation
 
@@ -19,12 +19,14 @@ Configure and deploy Continuous Clearing Auction (CCA) smart contracts for token
 | -------------------------------------- | ------------------------------------------------------------------- | --------------- |
 | [Configurator](../skills/configurator) | Interactive bulk form configuration flow for CCA auction parameters | `/configurator` |
 | [Deployer](../skills/deployer)         | Deployment guidance for CCA contracts via Factory pattern           | `/deployer`     |
+| [Bidder](../skills/bidder)             | Read-only vetting and monitoring of a CCA auction for bidders       | `/bidder`       |
 
 ## MCP Servers
 
 | Server              | Description                                                        | Type  |
 | ------------------- | ------------------------------------------------------------------ | ----- |
 | cca-supply-schedule | Generate and encode supply schedules using normalized convex curve | stdio |
+| cca-bid-tools       | Offline price, tick, provenance, vetting, and revert calculations  | stdio |
 
 ## Skill Workflow
 

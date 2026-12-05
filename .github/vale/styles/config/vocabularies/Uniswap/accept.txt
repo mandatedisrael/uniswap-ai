@@ -55,6 +55,7 @@ zkSync
 Sepolia
 mainnet
 testnet
+Blockscout
 
 # Technical terms
 SDK
@@ -62,6 +63,7 @@ SDKs
 API
 APIs
 CLI
+RPCs
 CI
 CD
 PR

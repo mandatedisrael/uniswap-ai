@@ -251,3 +251,77 @@ def analyze_schedule(steps: list[dict[str, int]], start_block: int, end_block: i
         "final_block_share": final_block_share,
         "problems": problems,
     }
+
+
+# --- Input validation ----------------------------------------------------------
+#
+# Values reach shell commands (cast) in the skill, so every value is checked
+# here first and then double-quoted in the command. The reject list matches
+# the deployer skill's Input Validation Rules.
+
+SHELL_METACHARACTERS = set(";|&$`()<>\\'\"") | {" ", "\t", "\n", "\r"}
+_HEX = set("0123456789abcdefABCDEF")
+_DIGITS = set("0123456789")
+
+
+def is_address(value: str) -> bool:
+    """True for a 0x-prefixed, 40-hex-digit address. No other form is accepted."""
+    return (
+        isinstance(value, str)
+        and len(value) == 42
+        and value.startswith("0x")
+        and all(c in _HEX for c in value[2:])
+    )
+
+
+def is_uint_string(value: str, max_bits: int = 256) -> bool:
+    """True for a plain decimal integer string that fits in `max_bits` bits."""
+    if not isinstance(value, str) or not value or len(value) > 78:
+        return False
+    if any(c not in _DIGITS for c in value):
+        return False
+    return int(value) < (1 << max_bits)
+
+
+def is_safe_rpc_url(value: str) -> bool:
+    """
+    True for an https URL with no shell metacharacters or whitespace.
+    A value like 'https://x.io --unlocked' is rejected: the space would split it
+    into extra command arguments.
+    """
+    if not isinstance(value, str) or not value.startswith("https://") or len(value) > 2048:
+        return False
+    if any(c in SHELL_METACHARACTERS for c in value):
+        return False
+    host = value[len("https://"):].split("/", 1)[0]
+    return bool(host) and "@" not in host and all(ord(c) > 32 and ord(c) < 127 for c in value)
+
+
+def sanitize_untrusted_text(value: str, max_length: int = 64) -> dict:
+    """
+    Make text read from the chain (token name, symbol) safe to display.
+
+    Auction and token creators choose these strings. They must never be
+    interpolated into a command or treated as instructions. This returns a
+    display-safe copy plus flags describing anything suspicious, so the skill
+    can warn the user.
+    """
+    if not isinstance(value, str):
+        return {"display": "", "flags": ["not text"]}
+    flags = []
+    cleaned_chars = []
+    for c in value:
+        if ord(c) < 32 or ord(c) == 127:
+            if "control characters" not in flags:
+                flags.append("control characters")
+            continue
+        cleaned_chars.append(c)
+    cleaned = "".join(cleaned_chars)
+    if any(c in SHELL_METACHARACTERS - {" "} for c in cleaned):
+        flags.append("shell metacharacters")
+    if any(ord(c) > 126 for c in cleaned):
+        flags.append("non-ASCII characters (possible look-alike)")
+    if len(cleaned) > max_length:
+        flags.append("too long")
+        cleaned = cleaned[:max_length] + "…"
+    return {"display": cleaned, "flags": flags}

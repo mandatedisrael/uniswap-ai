@@ -60,6 +60,9 @@ Offline provenance, vetting, price, bid, exit, claim, and revert calculations fo
 - `build_bid`: Build the unsigned approvals and `submitBid` for one bid
 - `plan_exit`: Decide a bid's next step and compute `exitPartiallyFilledBid` checkpoint hints
 - `build_claim_batch`: Build one `claimTokensBatch` for several exited bids
+- `build_bid_scan`: Build one read-only Multicall3 call that reads up to 500 bids
+- `decode_bid_scan`: Decode that call's result and filter by owner
+- `plan_rescue`: Plan every exit and one claim for all of a wallet's bids in an auction
 
 **Setup:**
 

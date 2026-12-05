@@ -1,6 +1,6 @@
 # CCA Bid Tools MCP Server
 
-Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py`, `errors.py`, `exits.py` or `txbuilder.py`. The server builds unsigned transactions but never signs or sends them.
+Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py`, `errors.py`, `exits.py`, `txbuilder.py`, `scan.py` or `rescue.py`. The server builds unsigned transactions but never signs or sends them.
 
 Large integers (Q96 prices, supplies, raw amounts) go in and come out as decimal strings, because JSON numbers above 2^53 lose precision in many clients.
 
@@ -27,6 +27,9 @@ Requires Python 3.10+ and `mcp` (see `requirements.txt`). Everything except `ser
 | `build_bid`              | Auction, currency, sender, owner, amount, prices, allowances | Ordered unsigned steps: missing approvals, then `submitBid`                 |
 | `plan_exit`              | Bid, auction state, checkpoints from the bid's start         | One action (exit, partial exit with hints, claim, wait) and its transaction |
 | `build_claim_batch`      | Auction, owner, bid ids                                      | One unsigned `claimTokensBatch`                                             |
+| `build_bid_scan`         | Auction, first bid id, count (up to 500)                     | One read-only Multicall3 `aggregate3` call over `bids(uint256)`             |
+| `decode_bid_scan`        | Scan result, first bid id, optional owner                    | Decoded bids; ids that reverted do not exist yet                            |
+| `plan_rescue`            | Auction, owner, state, checkpoints, the owner's bids         | Status and ordered unsigned steps: exits, then one claim                    |
 
 ## Provenance
 
@@ -41,6 +44,8 @@ python3 test_logic.py
 python3 test_errors.py
 python3 test_exits.py
 python3 test_txbuilder.py
+python3 test_scan.py
+python3 test_rescue.py
 ```
 
 Or through Nx: `bunx nx run uniswap-cca:test`.

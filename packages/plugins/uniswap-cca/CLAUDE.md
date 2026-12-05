@@ -49,11 +49,15 @@ uniswap-cca/
 │       ├── errors.py                # Revert selector table and decoder
 │       ├── exits.py                 # Exit and claim planning, checkpoint hints
 │       ├── txbuilder.py             # Unsigned bid, approval, exit and claim transactions
+│       ├── scan.py                  # Multicall3 bid scan (no event logs needed)
+│       ├── rescue.py                # Every exit and one claim for a wallet's bids
 │       ├── test_logic.py            # Test suite
 │       ├── test_errors.py           # Test suite
 │       ├── test_exits.py            # Test suite
 │       ├── test_txbuilder.py        # Test suite (calldata pinned to cast output)
-│       ├── fixtures/                # Real mainnet AuctionCreated logs
+│       ├── test_scan.py             # Test suite (real mainnet scan result)
+│       ├── test_rescue.py           # Test suite
+│       ├── fixtures/                # Real mainnet AuctionCreated logs and a bid scan
 │       ├── requirements.txt
 │       ├── setup.sh
 │       ├── __init__.py
@@ -90,6 +94,8 @@ Key facts the skill and `cca-bid-tools` rely on (verified on mainnet, 2026-12):
 - **Provenance**: The factory keeps no registry. The only proof is the `AuctionCreated` log in the creation transaction's receipt. Its data is `abi.encode(AuctionParameters)`, which also carries `requiredCurrencyRaised` (no getter on the auction).
 - **Finding the creation transaction**: Blockscout's address API works for Ethereum, Unichain, and Sepolia (Base and Arbitrum explorers block scripts). Base publicnode and Arbitrum's official RPC serve full log history; many other public RPCs refuse old logs.
 - **Block times**: Base 0.2 s and Arbitrum about 0.25 s, not 2 s. The skill measures block time from recent blocks.
+- **Graduation**: Until the end block is checkpointed, `isGraduated()` reflects the last checkpoint, not the final one; seen on mainnet flipping from false to true at the final checkpoint. Read the final state on a fork before planning an exit.
+- **Finding bids**: Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`, same on every supported chain) reads 500 `bids(uint256)` per `eth_call`; no event logs needed.
 - **Bids**: ERC-20 currencies are pulled through Permit2; native currency must equal the bid amount. `bids(uint256)` returns `(startBlock, startCumulativeMps, exitedBlock, maxPrice, owner, amountQ96, tokensFilled)` in every version.
 
 ## Configurator Skill

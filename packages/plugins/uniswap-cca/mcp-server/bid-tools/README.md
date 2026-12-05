@@ -1,6 +1,6 @@
 # CCA Bid Tools MCP Server
 
-Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py`, `errors.py`, `exits.py`, `txbuilder.py`, `scan.py` or `rescue.py`. The server builds unsigned transactions but never signs or sends them.
+Offline calculation tools for the `bidder` skill. The server makes no network calls, holds no keys, and runs no shell commands: the agent reads chain data with `cast`, then passes it here. Every tool is a pure function in `logic.py`, `errors.py`, `exits.py`, `txbuilder.py`, `scan.py`, `rescue.py` or `monitor.py`. The server builds unsigned transactions but never signs or sends them.
 
 Large integers (Q96 prices, supplies, raw amounts) go in and come out as decimal strings, because JSON numbers above 2^53 lose precision in many clients.
 
@@ -30,6 +30,7 @@ Requires Python 3.10+ and `mcp` (see `requirements.txt`). Everything except `ser
 | `build_claim_batch`      | Auction, owner, bid ids                                      | One unsigned `claimTokensBatch`                                             |
 | `build_bid_scan`         | Auction, first bid id, count (up to 500)                     | One read-only Multicall3 `aggregate3` call over `bids(uint256)`             |
 | `decode_bid_scan`        | Scan result, first bid id, optional owner                    | Decoded bids; ids that reverted do not exist yet                            |
+| `monitor_bids`           | Live state, the owner's bids, the previous snapshot          | Status and action per bid, alerts, next check time, snapshot                |
 | `plan_rescue`            | Auction, owner, state, checkpoints, the owner's bids         | Status and ordered unsigned steps: exits, then one claim                    |
 
 ## Provenance
@@ -47,6 +48,7 @@ python3 test_exits.py
 python3 test_txbuilder.py
 python3 test_scan.py
 python3 test_rescue.py
+python3 test_monitor.py
 ```
 
 Or through Nx: `bunx nx run uniswap-cca:test`.

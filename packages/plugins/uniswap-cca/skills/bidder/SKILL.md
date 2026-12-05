@@ -1,7 +1,7 @@
 ---
 name: bidder
 description: Vet, bid in, monitor, exit and claim from a Uniswap CCA (Continuous Clearing Auction) as a bidder, with unsigned transactions the user signs. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "exit my bid", "claim my tokens", "find my bids", "recover my CCA funds", "CCA clearing price", or pastes a CCA auction address.
-allowed-tools: Read, Bash(cast:*), Bash(curl:*), Bash(anvil:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__decode_token_text, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch, cca-bid-tools__build_bid_scan, cca-bid-tools__decode_bid_scan, cca-bid-tools__plan_rescue
+allowed-tools: Read, Bash(cast:*), Bash(curl:*), Bash(anvil:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__decode_token_text, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch, cca-bid-tools__build_bid_scan, cca-bid-tools__decode_bid_scan, cca-bid-tools__plan_rescue, cca-bid-tools__monitor_bids
 model: opus
 hooks:
   PreToolUse:
@@ -286,7 +286,27 @@ cast logs --from-block "$FROM_BLOCK" --to-block "$TO_BLOCK" --address "$AUCTION"
   --rpc-url "$LOG_RPC_URL" --json
 ```
 
-On each check, report the clearing price against each bid's max price (in the money, at the clearing price, or outbid), currency raised against the requirement, graduation status, and blocks and time remaining. Re-read state on every check; never reuse an old clearing price.
+**Each check.** Re-read everything; never reuse an old clearing price:
+
+```bash
+cast block-number --rpc-url "$RPC_URL"
+cast call "$AUCTION" "checkpoint()((uint256,uint256,uint256,uint24,uint64,uint64))" --rpc-url "$RPC_URL"
+cast call "$AUCTION" "currencyRaised()(uint256)" --rpc-url "$RPC_URL"
+cast call "$AUCTION" "isGraduated()(bool)" --rpc-url "$RPC_URL"
+```
+
+While the auction is live, the clearing price is the first field of the simulated `checkpoint()`; after it ends, use `clearingPrice()`. Re-read the user's bids (one scan, or `bids(uint256)` per id), and re-measure the block time (Step 5) at least once a day.
+
+Call `cca-bid-tools__monitor_bids` with `auction` (`current_block`, the start, end and claim blocks and `required_currency_raised` from the verified event, `clearing_price`, `currency_raised`, `graduated`, the measured `seconds_per_block`, and both decimals for human prices), the user's `bids`, and `previous`: the `snapshot` from the last check, unchanged, or `null` on the first. It returns:
+
+- `phase`: `not_started`, `live`, `ended` or `claimable`.
+- Each bid's `status` (`in_the_money`, `at_clearing_price`, `outbid`, `exited`, `done`) and `action` (`none`, `plan_exit`, `wait`, `claim`).
+- `graduation` progress, `time` to the start, end and claim blocks, and `alerts` for what changed since `previous`.
+- `next_check_seconds` (`0` means act now; `null` with `stop: true` means every bid is done) and the `snapshot` for the next check.
+
+Report the first check in full. After that, report only the `alerts`, unless the user asks for everything. Any bid with action `plan_exit` or `claim`: go to Step 11 and tell the user; the tool never builds a transaction.
+
+**The loop.** If your agent can schedule work (in Claude Code, `/loop` without an interval paces itself), check again after `next_check_seconds`, and stop when `stop` is true or the user says so. Otherwise tell the user when to ask again, using the `human` time. Checks speed up as the end nears and land just after it, because the final block can sell a large share of the supply.
 
 ### Step 10: Build and Simulate a Bid (if asked)
 

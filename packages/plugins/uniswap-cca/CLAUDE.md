@@ -54,12 +54,14 @@ uniswap-cca/
 │       ├── txbuilder.py             # Unsigned bid, approval, exit and claim transactions
 │       ├── scan.py                  # Multicall3 bid scan (no event logs needed)
 │       ├── rescue.py                # Every exit and one claim for a wallet's bids
+│       ├── monitor.py               # One monitoring check: status, alerts, next check time
 │       ├── test_logic.py            # Test suite
 │       ├── test_errors.py           # Test suite
 │       ├── test_exits.py            # Test suite
 │       ├── test_txbuilder.py        # Test suite (calldata pinned to cast output)
 │       ├── test_scan.py             # Test suite (real mainnet scan result)
 │       ├── test_rescue.py           # Test suite
+│       ├── test_monitor.py          # Test suite
 │       ├── fixtures/                # Real mainnet AuctionCreated logs and a bid scan
 │       ├── verify/                  # Opt-in mainnet check on an anvil fork (nx run uniswap-cca:verify-mainnet)
 │       ├── requirements.txt

@@ -15,6 +15,8 @@ Vet a Continuous Clearing Auction before bidding, plan a valid bid price, and mo
 
 This version is **read-only**. It never signs or sends a transaction, never asks for a private key, and never runs `cast send`.
 
+If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
+
 > **Runtime Compatibility:** This skill uses `AskUserQuestion` for prompts. If it is not available, ask the same questions in plain conversation. The `cca-bid-tools__*` tools come from this plugin's `cca-bid-tools` MCP server (offline, pure calculation). If the server is not running, see `mcp-server/bid-tools/README.md`.
 
 ## Educational Use

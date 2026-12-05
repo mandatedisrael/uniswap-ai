@@ -76,7 +76,7 @@ def test_outbid_right_after_start_uses_start_as_last_fully_filled():
 # --- Ended auction --------------------------------------------------------------
 
 def test_ended_not_graduated_refunds():
-    plan = plan_exit(3, bid(), auction(1000, 300, graduated=False), chain((100, 10), (300, 20)))
+    plan = plan_exit(3, bid(), auction(1000, 1000, graduated=False), chain((100, 10), (1000, 20)))
     assert plan["action"] == "exit" and plan["call"] == "exitBid(uint256)" and plan["args"] == [3]
 
 
@@ -96,14 +96,39 @@ def test_ended_outbid_partial():
     assert plan["args"] == [0, 600, 900]
 
 
-def test_ended_without_end_checkpoint_needs_simulated_final_price():
+def test_ended_without_end_checkpoint_asks_for_checkpoint():
     cps = chain((100, 10), (600, 500))
-    expect_error(plan_exit, 0, bid(), auction(1200, 600), cps)
-    assert plan_exit(0, bid(), auction(1200, 600, final_clearing_price=900), cps)["action"] == "exit"
+    plan = plan_exit(0, bid(), auction(1200, 600), cps)
+    assert plan["action"] == "checkpoint_first" and plan["call"] == "checkpoint()"
+    # A final price alone is not enough: graduation may change at the final checkpoint.
+    assert plan_exit(0, bid(), auction(1200, 600, final_clearing_price=900), cps)["action"] == "checkpoint_first"
+
+
+def test_stale_not_graduated_getter_is_not_trusted():
+    # Mainnet case: isGraduated() was false until the end block was checkpointed,
+    # then true. Planning a refund exitBid from the stale getter reverted with
+    # CannotExitBid because the bid's max price was not above the final price.
+    cps = chain((100, 10), (600, 500))
+    stale = auction(1200, 600, graduated=False)
+    assert plan_exit(0, bid(), stale, cps)["action"] == "checkpoint_first"
+    known = auction(1200, 600, graduated=False, final_clearing_price=1100, final_graduated=True)
+    assert plan_exit(0, bid(), known, cps)["args"] == [0, 600, 1000]
+
+
+def test_ended_with_simulated_final_state():
+    cps = chain((100, 10), (600, 500))
+
+    def final(price, graduated=True):
+        return auction(1200, 600, final_clearing_price=price, final_graduated=graduated)
+
+    assert plan_exit(0, bid(), final(900), cps)["action"] == "exit"
     # Final price above the bid: the end block itself becomes the outbid checkpoint.
-    assert plan_exit(0, bid(), auction(1200, 600, final_clearing_price=1100), cps)["args"] == [0, 600, 1000]
-    assert plan_exit(0, bid(), auction(1200, 600, final_clearing_price=P), cps)["args"] == [0, 600, 0]
-    expect_error(plan_exit, 0, bid(), auction(1200, 600, final_clearing_price=400), cps)
+    assert plan_exit(0, bid(), final(1100), cps)["args"] == [0, 600, 1000]
+    assert plan_exit(0, bid(), final(P), cps)["args"] == [0, 600, 0]
+    refund = plan_exit(0, bid(), final(1100, graduated=False), cps)
+    assert refund["action"] == "exit" and "without graduating" in refund["reason"]
+    expect_error(plan_exit, 0, bid(), final(400), cps)
+    expect_error(plan_exit, 0, bid(), auction(1200, 600, final_clearing_price=900, final_graduated="yes"), cps)
 
 
 def test_only_checkpoints_from_bid_start_are_used():

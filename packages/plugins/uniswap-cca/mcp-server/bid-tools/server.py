@@ -242,7 +242,8 @@ async def list_tools() -> list[Tool]:
                         "properties": {
                             "current_block": UINT, "end_block": UINT, "claim_block": UINT,
                             "last_checkpointed_block": UINT, "graduated": {"type": "boolean"},
-                            "final_clearing_price": UINT, "live_clearing_price": UINT,
+                            "final_clearing_price": UINT, "final_graduated": {"type": "boolean"},
+                            "live_clearing_price": UINT,
                         },
                         "required": ["current_block", "end_block", "claim_block", "last_checkpointed_block", "graduated"],
                     },
@@ -393,6 +394,8 @@ def _plan_exit(arguments: dict) -> dict:
                                    "final_clearing_price", "live_clearing_price"],
                      optional=("final_clearing_price", "live_clearing_price"))
     auction["graduated"] = raw_auction.get("graduated")
+    if "final_graduated" in raw_auction:
+        auction["final_graduated"] = raw_auction["final_graduated"]
     checkpoints = {}
     for item in arguments.get("checkpoints") or []:
         cp = _uints(item, ["block", "clearing_price", "prev", "next"])

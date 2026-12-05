@@ -6,9 +6,12 @@ Run with: python3 test_logic.py
 Imports logic.py only (not server.py), so no MCP dependency is needed.
 """
 
+import json
+import os
 from fractions import Fraction
 
 from logic import (
+    AUCTION_CREATED_TOPIC,
     CHAINS,
     FACTORIES,
     LOWER_TOTAL_SUPPLY_THRESHOLD,
@@ -25,6 +28,7 @@ from logic import (
     lens_supported,
     measure_block_time,
     check_bid_price,
+    decode_auction_created,
     decode_steps,
     format_decimal,
     is_address,
@@ -273,6 +277,54 @@ def test_describe_duration():
     assert describe_duration(59) == "59s"
     assert describe_duration(2 * 86400 + 3 * 3600 + 5) == "2d 3h"
     assert describe_duration(45 * 60) == "45m"
+
+
+# --- AuctionCreated decoding (real mainnet logs) -----------------------------------
+
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "auction_created_mainnet.json")
+
+
+def load_fixtures():
+    with open(FIXTURES) as f:
+        return json.load(f)["logs"]
+
+
+def test_decode_real_logs_for_every_factory_version():
+    logs = load_fixtures()
+    assert set(logs) == {"v2.1.0", "v2.0.0", "v1.1.0", "v1.0.0"}
+    for version, log in logs.items():
+        decoded = decode_auction_created(log["emitter"], log["topics"], log["data"])
+        p, expected = decoded["parameters"], log["expected"]
+        assert decoded["factory_version"] == version
+        assert decoded["token"] == expected["token"].lower()
+        assert str(decoded["total_supply"]) == expected["totalSupply"]
+        for key in ["startBlock", "endBlock", "claimBlock", "floorPrice", "tickSpacing", "requiredCurrencyRaised"]:
+            assert str(p[key]) == expected[key], (version, key)
+        assert p["currency"] == expected["currency"].lower()
+        assert p["validationHook"] == expected["validationHook"].lower()
+        # The decoded schedule must satisfy the contract's own rules.
+        schedule = analyze_schedule(decode_steps(p["auctionStepsData"]), p["startBlock"], p["endBlock"])
+        assert schedule["problems"] == [], (version, schedule["problems"])
+
+
+def test_decode_rejects_logs_not_from_an_official_factory():
+    log = load_fixtures()["v2.1.0"]
+    expect_error(ValueError, decode_auction_created, "0x" + "11" * 20, log["topics"], log["data"])
+    expect_error(ValueError, decode_auction_created, "not an address", log["topics"], log["data"])
+
+
+def test_decode_rejects_malformed_logs():
+    log = load_fixtures()["v2.1.0"]
+    emitter, topics, data = log["emitter"], log["topics"], log["data"]
+    wrong_topic = ["0x" + "00" * 32] + topics[1:]
+    assert topics[0] == AUCTION_CREATED_TOPIC
+    expect_error(ValueError, decode_auction_created, emitter, wrong_topic, data)
+    expect_error(ValueError, decode_auction_created, emitter, topics[:2], data)
+    expect_error(ValueError, decode_auction_created, emitter, topics, data[:-64])  # truncated
+    expect_error(ValueError, decode_auction_created, emitter, topics, data + "0")  # odd length
+    expect_error(ValueError, decode_auction_created, emitter, topics, "0x")
+    dirty_address = topics[:1] + ["0x" + "ff" * 12 + topics[1][26:]] + topics[2:]
+    expect_error(ValueError, decode_auction_created, emitter, dirty_address, data)
 
 
 # --- Auction vetting -------------------------------------------------------------

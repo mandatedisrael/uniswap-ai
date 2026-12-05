@@ -363,6 +363,105 @@ def factory_version(factory_address: str):
     return None
 
 
+# keccak256("AuctionCreated(address,address,uint256,bytes)"), the same in every factory version.
+AUCTION_CREATED_TOPIC = "0x7ede475fad18ccf0039f2b956c4d43a8b4ed0853de4daaa8ae25299f331ae3b9"
+
+_PARAMETER_FIELDS = [
+    # (name, kind, bits) in AuctionParameters order; identical in v1.0.0 to v2.1.0.
+    ("currency", "address", 160),
+    ("tokensRecipient", "address", 160),
+    ("fundsRecipient", "address", 160),
+    ("startBlock", "uint", 64),
+    ("endBlock", "uint", 64),
+    ("claimBlock", "uint", 64),
+    ("tickSpacing", "uint", 256),
+    ("validationHook", "address", 160),
+    ("floorPrice", "uint", 256),
+    ("requiredCurrencyRaised", "uint", 128),
+]
+
+
+def _hex_bytes(name: str, value: str) -> bytes:
+    if not isinstance(value, str) or not value.startswith("0x") or len(value) % 2:
+        raise ValueError(f"{name} must be an even-length 0x-prefixed hex string")
+    if any(c not in _HEX for c in value[2:]):
+        raise ValueError(f"{name} must be hex")
+    return bytes.fromhex(value[2:])
+
+
+def _word(data: bytes, offset: int) -> int:
+    if offset < 0 or offset + 32 > len(data):
+        raise ValueError("ABI data is truncated")
+    return int.from_bytes(data[offset:offset + 32], "big")
+
+
+def _dynamic_bytes(data: bytes, offset: int) -> bytes:
+    length = _word(data, offset)
+    start = offset + 32
+    if length > len(data) - start:
+        raise ValueError("ABI bytes length runs past the end of the data")
+    return data[start:start + length]
+
+
+def _address_from_word(value: int, name: str) -> str:
+    if value >> 160:
+        raise ValueError(f"{name} is not a valid address word")
+    return "0x" + value.to_bytes(20, "big").hex()
+
+
+def decode_auction_created(emitter: str, topics: list, data: str) -> dict:
+    """
+    Decode and verify an AuctionCreated log from a CCA factory.
+
+    This is the provenance proof and the configuration source in one: the
+    factory emits abi.encode(AuctionParameters) after resolving recipients,
+    and requiredCurrencyRaised has no public getter on the auction itself.
+
+    Raises ValueError unless the log came from an official factory and is well formed.
+    """
+    version = factory_version(emitter)
+    if version is None:
+        raise ValueError("log was not emitted by an official CCA factory")
+    if not isinstance(topics, list) or len(topics) != 3:
+        raise ValueError("AuctionCreated has exactly three topics")
+    if not isinstance(topics[0], str) or topics[0].lower() != AUCTION_CREATED_TOPIC:
+        raise ValueError("log is not an AuctionCreated event")
+    indexed = [_hex_bytes(f"topics[{i}]", t) for i, t in enumerate(topics[1:], start=1)]
+    if any(len(t) != 32 for t in indexed):
+        raise ValueError("topics must be 32 bytes")
+    auction = _address_from_word(int.from_bytes(indexed[0], "big"), "auction")
+    token = _address_from_word(int.from_bytes(indexed[1], "big"), "token")
+
+    raw = _hex_bytes("data", data)
+    amount = _word(raw, 0)
+    if amount == 0 or amount >> 128:
+        raise ValueError("amount is not a valid uint128 token supply")
+    config = _dynamic_bytes(raw, _word(raw, 32))
+
+    # configData = abi.encode(AuctionParameters): a tuple with a dynamic member,
+    # so it starts with the offset of the tuple head.
+    head = _word(config, 0)
+    params = {}
+    for i, (name, kind, bits) in enumerate(_PARAMETER_FIELDS):
+        value = _word(config, head + 32 * i)
+        if kind == "address":
+            params[name] = _address_from_word(value, name)
+        else:
+            if value >> bits:
+                raise ValueError(f"{name} does not fit in uint{bits}")
+            params[name] = value
+    steps_offset = _word(config, head + 32 * len(_PARAMETER_FIELDS))
+    params["auctionStepsData"] = "0x" + _dynamic_bytes(config, head + steps_offset).hex()
+
+    return {
+        "factory_version": version,
+        "auction": auction,
+        "token": token,
+        "total_supply": amount,
+        "parameters": params,
+    }
+
+
 def lens_supported(version: str) -> bool:
     """CCALens reads the v2 interface; auctions from v1.x factories are read directly."""
     return version in ("v2.0.0", "v2.1.0")

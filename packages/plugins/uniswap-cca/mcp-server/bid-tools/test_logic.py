@@ -8,7 +8,19 @@ Imports logic.py only (not server.py), so no MCP dependency is needed.
 
 from fractions import Fraction
 
-from logic import Q96, format_decimal, price_to_q96, q96_to_price
+from logic import (
+    LOWER_TOTAL_SUPPLY_THRESHOLD,
+    MAX_TOTAL_SUPPLY,
+    MAX_V4_PRICE,
+    Q96,
+    align_to_tick,
+    check_bid_price,
+    format_decimal,
+    lowest_valid_bid_price,
+    max_bid_price,
+    price_to_q96,
+    q96_to_price,
+)
 
 
 def expect_error(exc_type, fn, *args, **kwargs):
@@ -70,6 +82,54 @@ def test_format_decimal():
     assert format_decimal(Fraction(123456789), 4) == "123456789"
     assert format_decimal(Fraction(1234567, 1000), 5) == "1234.5"
     assert "e" not in format_decimal(Fraction(1, 10**30))
+
+
+# --- Bid price rules ----------------------------------------------------------
+
+
+def test_max_bid_price_small_supply_is_capped():
+    assert max_bid_price(1) == MAX_V4_PRICE
+    assert max_bid_price(LOWER_TOTAL_SUPPLY_THRESHOLD) == MAX_V4_PRICE
+
+
+def test_max_bid_price_matches_documented_bounds():
+    # Technical documentation: a 1e30 supply allows about 2^110, a 1e15 supply 2^160.
+    assert max_bid_price(MAX_TOTAL_SUPPLY).bit_length() == 109
+    assert max_bid_price(10**15) == MAX_V4_PRICE
+
+
+def test_max_bid_price_formula():
+    ts = 10**27  # 1 billion 18-decimal tokens
+    expected = min(((1 << 154) // ts) ** 2, (1 << 222) // ts)
+    assert max_bid_price(ts) == expected
+
+
+def test_max_bid_price_rejects_out_of_range():
+    expect_error(ValueError, max_bid_price, 0)
+    expect_error(ValueError, max_bid_price, MAX_TOTAL_SUPPLY + 1)
+    expect_error(ValueError, max_bid_price, -5)
+
+
+def test_align_to_tick():
+    assert align_to_tick(105, 10) == 100
+    assert align_to_tick(105, 10, "up") == 110
+    assert align_to_tick(110, 10, "up") == 110
+    assert align_to_tick(110, 10) == 110
+    expect_error(ValueError, align_to_tick, 100, 1)
+    expect_error(ValueError, align_to_tick, 100, 10, "sideways")
+
+
+def test_lowest_valid_bid_price_is_strictly_above_clearing():
+    assert lowest_valid_bid_price(100, 10) == 110
+    assert lowest_valid_bid_price(101, 10) == 110
+    assert lowest_valid_bid_price(109, 10) == 110
+
+
+def test_check_bid_price():
+    assert check_bid_price(120, 100, 10, 10**6) == []
+    errors = {p["error"] for p in check_bid_price(105, 110, 10, 100)}
+    assert errors == {"TickPriceNotAtBoundary", "BidMustBeAboveClearingPrice", "InvalidBidPriceTooHigh"}
+    assert [p["error"] for p in check_bid_price(100, 100, 10, 10**6)] == ["BidMustBeAboveClearingPrice"]
 
 
 def main():

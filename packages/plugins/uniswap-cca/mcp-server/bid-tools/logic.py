@@ -14,6 +14,14 @@ from fractions import Fraction
 # Q96 fixed-point base (2**96). A Q96 value equal to this represents a 1:1 raw ratio.
 Q96 = 1 << 96
 
+# Contract constants, from ConstantsLib.sol and MaxBidPriceLib.sol in
+# Uniswap/continuous-clearing-auction v2.1.0.
+MIN_FLOOR_PRICE = (1 << 32) + 1
+MIN_TICK_SPACING = 2
+MAX_TOTAL_SUPPLY = 1 << 100
+MAX_V4_PRICE = (1 << 160) - 1
+LOWER_TOTAL_SUPPLY_THRESHOLD = 1 << 62
+
 # Largest decimals value we accept for a token or currency. ERC-20 decimals is a
 # uint8, but real tokens never exceed 36 and larger values only signal bad data.
 MAX_DECIMALS = 36
@@ -92,3 +100,87 @@ def format_decimal(value: Fraction, significant: int = 8) -> str:
     text = str(digits).rjust(places + 1, "0")
     whole, frac = text[:-places], text[-places:].rstrip("0")
     return f"{whole}.{frac}" if frac else whole
+
+
+def _check_uint(name: str, value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    if value >= 1 << 256:
+        raise ValueError(f"{name} does not fit in a uint256")
+
+
+# --- Bid price rules ---------------------------------------------------------
+
+
+def max_bid_price(total_supply: int) -> int:
+    """
+    Port of MaxBidPriceLib.maxBidPrice: the highest Q96 price a bid may carry,
+    given the auction's total token supply (raw units).
+    """
+    _check_uint("total_supply", total_supply)
+    if total_supply == 0 or total_supply > MAX_TOTAL_SUPPLY:
+        raise ValueError(f"total_supply must be between 1 and 2**100, got {total_supply}")
+    if total_supply <= LOWER_TOTAL_SUPPLY_THRESHOLD:
+        return MAX_V4_PRICE
+    keeping_liquidity_under_max = ((1 << 154) // total_supply) ** 2
+    keeping_currency_under_int128 = (1 << 222) // total_supply
+    return min(keeping_liquidity_under_max, keeping_currency_under_int128)
+
+
+def align_to_tick(price_q96: int, tick_spacing_q96: int, direction: str = "down") -> int:
+    """
+    Snap a Q96 price to a tick boundary. The contract rejects any tick price
+    that is not an exact multiple of the tick spacing (TickPriceNotAtBoundary).
+    """
+    _check_uint("price_q96", price_q96)
+    _check_uint("tick_spacing_q96", tick_spacing_q96)
+    if tick_spacing_q96 < MIN_TICK_SPACING:
+        raise ValueError(f"tick_spacing_q96 must be at least {MIN_TICK_SPACING}")
+    if direction == "down":
+        return price_q96 - price_q96 % tick_spacing_q96
+    if direction == "up":
+        return -(-price_q96 // tick_spacing_q96) * tick_spacing_q96
+    raise ValueError("direction must be 'down' or 'up'")
+
+
+def lowest_valid_bid_price(clearing_price_q96: int, tick_spacing_q96: int) -> int:
+    """The smallest tick price strictly above the current clearing price."""
+    _check_uint("clearing_price_q96", clearing_price_q96)
+    return align_to_tick(clearing_price_q96 + 1, tick_spacing_q96, "up")
+
+
+def check_bid_price(
+    max_price_q96: int,
+    clearing_price_q96: int,
+    tick_spacing_q96: int,
+    max_bid_price_q96: int,
+) -> list[dict[str, str]]:
+    """
+    Check a bid's max price against the contract's rules before building a
+    transaction. Returns a list of problems; an empty list means the price is valid.
+    Each problem names the contract error it would trigger.
+    """
+    for name, value in [
+        ("max_price_q96", max_price_q96),
+        ("clearing_price_q96", clearing_price_q96),
+        ("tick_spacing_q96", tick_spacing_q96),
+        ("max_bid_price_q96", max_bid_price_q96),
+    ]:
+        _check_uint(name, value)
+    problems = []
+    if tick_spacing_q96 < MIN_TICK_SPACING or max_price_q96 % tick_spacing_q96 != 0:
+        problems.append({
+            "error": "TickPriceNotAtBoundary",
+            "detail": "max price is not a multiple of the tick spacing",
+        })
+    if max_price_q96 <= clearing_price_q96:
+        problems.append({
+            "error": "BidMustBeAboveClearingPrice",
+            "detail": "max price must be strictly above the current clearing price",
+        })
+    if max_price_q96 > max_bid_price_q96:
+        problems.append({
+            "error": "InvalidBidPriceTooHigh",
+            "detail": "max price is above the auction's maximum bid price",
+        })
+    return problems

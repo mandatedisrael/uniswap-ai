@@ -20,6 +20,7 @@ from mcp.types import TextContent, Tool
 
 from errors import explain_revert
 from exits import plan_exit
+from monitor import monitor_bids
 from rescue import plan_rescue
 from scan import build_bid_scan, decode_bid_scan
 from txbuilder import build_bid, build_claim_batch, build_from_plan
@@ -350,6 +351,50 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="monitor_bids",
+            description=(
+                "One monitoring check of a wallet's bids in one auction. Returns the phase (not_started, live, ended, "
+                "claimable), each bid's status (in_the_money, at_clearing_price, outbid, exited, done) and action "
+                "(none, plan_exit, wait, claim), graduation progress, time left from the measured block time, alerts "
+                "for changes since the previous check, next_check_seconds (null with stop=true once every bid is "
+                "done; 0 means act now), and a snapshot to pass back as previous on the next check. Reports only: "
+                "the next transaction comes from plan_exit. While live, pass the clearing price from simulating "
+                "checkpoint()."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction": {
+                        "type": "object",
+                        "properties": {
+                            "current_block": UINT, "start_block": UINT, "end_block": UINT, "claim_block": UINT,
+                            "clearing_price": UINT, "currency_raised": UINT, "required_currency_raised": UINT,
+                            "graduated": {"type": "boolean"}, "seconds_per_block": PRICE,
+                            "token_decimals": DECIMALS, "currency_decimals": DECIMALS,
+                        },
+                        "required": ["current_block", "start_block", "end_block", "claim_block", "clearing_price",
+                                     "currency_raised", "required_currency_raised", "graduated", "seconds_per_block"],
+                    },
+                    "bids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": "object",
+                            "properties": {"bid_id": UINT, "max_price": UINT, "exited_block": UINT,
+                                           "tokens_filled": UINT},
+                            "required": ["bid_id", "max_price", "exited_block", "tokens_filled"],
+                        },
+                    },
+                    "previous": {
+                        "type": ["object", "null"],
+                        "description": "The snapshot returned by the previous check, unchanged; null on the first.",
+                    },
+                },
+                "required": ["auction", "bids"],
+            },
+        ),
+        Tool(
             name="build_claim_batch",
             description="Build one unsigned claimTokensBatch transaction for several exited bids of the same owner.",
             inputSchema={
@@ -525,6 +570,24 @@ def _plan_rescue(arguments: dict) -> dict:
                        _auction_state(arguments.get("auction")), _checkpoints(arguments.get("checkpoints")), bids)
 
 
+def _monitor_bids(arguments: dict) -> dict:
+    raw = arguments.get("auction")
+    if not isinstance(raw, dict):
+        raise ValueError("auction must be an object")
+    state = _uints(raw, ["current_block", "start_block", "end_block", "claim_block", "clearing_price",
+                         "currency_raised", "required_currency_raised"])
+    state["graduated"] = raw.get("graduated")
+    state["seconds_per_block"] = raw.get("seconds_per_block")
+    for key in ("token_decimals", "currency_decimals"):
+        if raw.get(key) is not None:
+            state[key] = _int(raw, key)
+    raw_bids = arguments.get("bids")
+    if not isinstance(raw_bids, list):
+        raise ValueError("bids must be a list")
+    bids = [_uints(b, ["bid_id", "max_price", "exited_block", "tokens_filled"]) for b in raw_bids]
+    return monitor_bids(state, bids, arguments.get("previous"))
+
+
 def _build_claim_batch(arguments: dict) -> dict:
     ids = arguments.get("bid_ids")
     if not isinstance(ids, list) or not all(isinstance(i, str) and is_uint_string(i) for i in ids):
@@ -566,6 +629,7 @@ HANDLERS = {
     "build_bid_scan": _build_bid_scan,
     "decode_bid_scan": _decode_bid_scan,
     "plan_rescue": _plan_rescue,
+    "monitor_bids": _monitor_bids,
     "vet_auction": _vet_auction,
 }
 

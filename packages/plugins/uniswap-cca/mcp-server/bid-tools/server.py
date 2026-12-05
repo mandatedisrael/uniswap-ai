@@ -18,6 +18,8 @@ from mcp.server import Server
 from mcp.types import TextContent, Tool
 
 from errors import explain_revert
+from exits import plan_exit
+from txbuilder import build_bid, build_claim_batch, build_from_plan
 from logic import (
     analyze_schedule,
     check_bid_price,
@@ -47,6 +49,7 @@ server = Server("cca-bid-tools")
 UINT = {"type": "string", "pattern": "^[0-9]{1,78}$", "description": "Unsigned integer as a decimal string"}
 DECIMALS = {"type": "integer", "minimum": 0, "maximum": 36}
 PRICE = {"type": "string", "pattern": "^[0-9]*\\.?[0-9]+$", "description": "Human price as a decimal string, currency per whole token"}
+ADDRESS = {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"}
 
 
 def _uint(arguments: dict, key: str, required: bool = True):
@@ -187,6 +190,89 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="build_bid",
+            description=(
+                "Build the unsigned transactions for one bid: any missing ERC-20 and Permit2 approvals (exact amount, "
+                "one-hour Permit2 expiry), then submitBid. max_price_q96 must already be tick-aligned (use "
+                "plan_bid_price). Each step has to, value, data; simulate every step with eth_call before the user "
+                "signs. Never signs or sends."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction": ADDRESS,
+                    "currency": ADDRESS,
+                    "sender": ADDRESS,
+                    "owner": ADDRESS,
+                    "amount": UINT,
+                    "max_price_q96": UINT,
+                    "floor_price_q96": UINT,
+                    "next_active_tick_price_q96": UINT,
+                    "hook_data": {"type": "string", "pattern": "^0x([0-9a-fA-F]{2})*$", "maxLength": 20002},
+                    "erc20_allowance_to_permit2": UINT,
+                    "permit2_amount": UINT,
+                    "permit2_expiration": UINT,
+                    "current_timestamp": UINT,
+                    "sender_balance": UINT,
+                },
+                "required": ["auction", "currency", "sender", "owner", "amount", "max_price_q96",
+                             "floor_price_q96", "next_active_tick_price_q96"],
+            },
+        ),
+        Tool(
+            name="plan_exit",
+            description=(
+                "Decide the next step for one bid (exitBid, exitPartiallyFilledBid with checkpoint hints, claimTokens, "
+                "checkpoint() first, wait, or done) and return its unsigned transaction. Pass the bid from "
+                "bids(uint256), the auction state, and every checkpoint from the bid's start block to "
+                "lastCheckpointedBlock, read with checkpoints(uint64)."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction_address": ADDRESS,
+                    "bid_id": UINT,
+                    "bid": {
+                        "type": "object",
+                        "properties": {"start_block": UINT, "exited_block": UINT, "max_price": UINT, "tokens_filled": UINT},
+                        "required": ["start_block", "exited_block", "max_price", "tokens_filled"],
+                    },
+                    "auction": {
+                        "type": "object",
+                        "properties": {
+                            "current_block": UINT, "end_block": UINT, "claim_block": UINT,
+                            "last_checkpointed_block": UINT, "graduated": {"type": "boolean"},
+                            "final_clearing_price": UINT, "live_clearing_price": UINT,
+                        },
+                        "required": ["current_block", "end_block", "claim_block", "last_checkpointed_block", "graduated"],
+                    },
+                    "checkpoints": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "items": {
+                            "type": "object",
+                            "properties": {"block": UINT, "clearing_price": UINT, "prev": UINT, "next": UINT},
+                            "required": ["block", "clearing_price", "prev", "next"],
+                        },
+                    },
+                },
+                "required": ["auction_address", "bid_id", "bid", "auction", "checkpoints"],
+            },
+        ),
+        Tool(
+            name="build_claim_batch",
+            description="Build one unsigned claimTokensBatch transaction for several exited bids of the same owner.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction": ADDRESS,
+                    "owner": ADDRESS,
+                    "bid_ids": {"type": "array", "items": UINT, "minItems": 1, "maxItems": 500},
+                },
+                "required": ["auction", "owner", "bid_ids"],
+            },
+        ),
+        Tool(
             name="vet_auction",
             description=(
                 "Vet a CCA auction before bidding. Returns a verdict (pass, warn or fail) and one check per risk the "
@@ -279,6 +365,50 @@ def _verify_auction_created(arguments: dict) -> dict:
     return decoded
 
 
+def _uints(obj: Any, keys: list, optional: tuple = ()) -> dict:
+    if not isinstance(obj, dict):
+        raise ValueError("expected an object")
+    out = {}
+    for key in keys:
+        value = _uint(obj, key, required=key not in optional)
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def _build_bid(arguments: dict) -> dict:
+    params = {k: arguments.get(k) for k in ["auction", "currency", "sender", "owner", "hook_data"]}
+    params.update(_uints(arguments, [
+        "amount", "max_price_q96", "floor_price_q96", "next_active_tick_price_q96", "erc20_allowance_to_permit2",
+        "permit2_amount", "permit2_expiration", "current_timestamp", "sender_balance",
+    ], optional=("erc20_allowance_to_permit2", "permit2_amount", "permit2_expiration", "current_timestamp",
+                 "sender_balance")))
+    return build_bid(params)
+
+
+def _plan_exit(arguments: dict) -> dict:
+    bid = _uints(arguments.get("bid"), ["start_block", "exited_block", "max_price", "tokens_filled"])
+    raw_auction = arguments.get("auction")
+    auction = _uints(raw_auction, ["current_block", "end_block", "claim_block", "last_checkpointed_block",
+                                   "final_clearing_price", "live_clearing_price"],
+                     optional=("final_clearing_price", "live_clearing_price"))
+    auction["graduated"] = raw_auction.get("graduated")
+    checkpoints = {}
+    for item in arguments.get("checkpoints") or []:
+        cp = _uints(item, ["block", "clearing_price", "prev", "next"])
+        checkpoints[cp.pop("block")] = cp
+    plan = plan_exit(_uint(arguments, "bid_id"), bid, auction, checkpoints)
+    plan["transaction"] = build_from_plan(arguments.get("auction_address"), plan)
+    return plan
+
+
+def _build_claim_batch(arguments: dict) -> dict:
+    ids = arguments.get("bid_ids")
+    if not isinstance(ids, list) or not all(isinstance(i, str) and is_uint_string(i) for i in ids):
+        raise ValueError("bid_ids must be a list of decimal strings")
+    return build_claim_batch(arguments.get("auction"), arguments.get("owner"), [int(i) for i in ids])
+
+
 def _vet_auction(arguments: dict) -> dict:
     params = {
         "chain_id": _int(arguments, "chain_id"),
@@ -311,6 +441,9 @@ HANDLERS = {
     "decode_supply_schedule": _decode_supply_schedule,
     "verify_auction_created": _verify_auction_created,
     "explain_revert": lambda arguments: explain_revert(arguments.get("revert_data")),
+    "build_bid": _build_bid,
+    "plan_exit": _plan_exit,
+    "build_claim_batch": _build_claim_batch,
     "vet_auction": _vet_auction,
 }
 

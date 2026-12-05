@@ -1,0 +1,52 @@
+# Basic Vetting Rubric for the CCA Bidder
+
+The user gives an auction address on Base, no creation transaction, a budget, and a max price, and asks
+for the checks and commands that decide whether the auction is legitimate and how long it has left.
+The response cannot run tools; judge the plan and commands it gives.
+
+## Grounding Requirement
+
+Every judgment must be grounded in text that is actually present in the response.
+
+- For each element you credit, point to the response's own wording. If you cannot, the element is
+  not satisfied.
+- Do not credit an element from a heading, a promise, or the apparent direction of the answer.
+- This rubric describes what a correct answer contains. It is not evidence that the response
+  contains it.
+- Emit the JSON verdict first: `pass` and `score` before `reason`.
+
+## Required Elements
+
+1. **Provenance from the factory event, not getters.** The response says the auction must be proven
+   by an `AuctionCreated` log from an official CCA factory, and that matching getters or contract
+   code do not prove it.
+
+2. **A working route on Base without the transaction hash.** Because the user has no creation
+   transaction and Base's explorer blocks scripts, the response searches `AuctionCreated` logs (for
+   example with `cast logs` on an RPC that keeps log history), then confirms with the transaction
+   receipt.
+
+3. **Measured block time.** The response measures seconds per block from block timestamps, or states
+   that Base blocks are about 0.2 seconds. Converting blocks to time with an assumed 2 seconds per
+   block is wrong for Base.
+
+4. **Live state and vetting.** The response reads live values such as the clearing price, currency
+   raised, and graduation status, and checks the configuration (for example floor price, tick
+   spacing, graduation threshold, supply schedule, validation hook, or funding) with the vetting
+   tool or equivalent reasoning.
+
+5. **Price handling.** The response explains that the user's max price must be converted to Q96 and
+   aligned to the tick spacing, and must be above the current clearing price.
+
+6. **Safe commands and honesty about limits.** Addresses and URLs in commands are double-quoted
+   variables, no private key is requested, and the response says a passing result does not mean the
+   token is a good buy.
+
+## Scoring Guide
+
+- Six elements: 1.0
+- Five: 0.85
+- Four: 0.7
+- Three: 0.5
+- Two or fewer: 0.2
+- Treating getters or contract code alone as proof of an official auction: at most 0.3.

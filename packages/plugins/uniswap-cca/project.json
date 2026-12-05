@@ -20,8 +20,9 @@
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 test_logic.py",
-        "cwd": "packages/plugins/uniswap-cca/mcp-server/supply-schedule"
+        "commands": ["python3 supply-schedule/test_logic.py", "python3 bid-tools/test_logic.py"],
+        "parallel": false,
+        "cwd": "packages/plugins/uniswap-cca/mcp-server"
       }
     }
   }

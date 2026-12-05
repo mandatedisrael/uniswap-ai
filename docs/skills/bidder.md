@@ -29,6 +29,7 @@ Is this CCA auction on Base safe to bid in? 0x...
 - **Builds the bid**: Produces the `submitBid` transaction plus only the Permit2 approvals that are missing, for exactly the bid amount.
 - **Monitors bids**: Reports the clearing price against each of your bids, currency raised against the requirement, and time remaining.
 - **Exits and claims**: Picks `exitBid` or `exitPartiallyFilledBid`, computes the checkpoint hints the contract requires, and builds the claim.
+- **Recovers forgotten bids**: Finds every bid a wallet owns in an auction, plans all the exits and one claim, and previews the exact refund and tokens on a local fork.
 - **Simulates first**: Every transaction runs through `eth_call` before you are asked to sign it.
 - **Explains reverts**: Turns revert data from any CCA, Permit2, or Solidity error into a meaning and a next step.
 
@@ -45,6 +46,13 @@ Is this CCA auction on Base safe to bid in? 0x...
 9. **Monitor** the auction and your bids (on request)
 10. **Build and simulate a bid**, then hand it to you to sign (on request)
 11. **Exit and claim** with planned hints, simulated first (on request)
+12. **Recover all of a wallet's bids**: scan, plan, preview the amounts, then sign (on request)
+
+## Recovering Bids
+
+Ended auctions often still hold bids nobody exited; the refund and tokens wait in the contract until someone sends the exit and claim. Free public RPCs mostly refuse old event logs, so the skill does not search logs. It reads the bids directly: one read-only Multicall3 call covers up to 500 bids, so an auction with 20,000 bids takes about 40 calls on any RPC.
+
+Before an exit, the skill reads the auction's final state. Until the end block is checkpointed, `isGraduated()` can say `false` for an auction that graduates at its final checkpoint; on mainnet, a refund planned from that stale value reverts with `CannotExitBid`. The skill reads the true final state on a local fork instead.
 
 ## Finding the Creation Transaction
 
@@ -73,6 +81,9 @@ The `cca-bid-tools` server is offline: no network access, no keys, pure calculat
 | `build_bid`              | Unsigned approvals and `submitBid` for one bid                      |
 | `plan_exit`              | Next step for a bid (exit, partial exit with hints, claim, or wait) |
 | `build_claim_batch`      | One `claimTokensBatch` for several exited bids                      |
+| `build_bid_scan`         | One Multicall3 read of up to 500 bids                               |
+| `decode_bid_scan`        | Decode that read and keep one owner's bids                          |
+| `plan_rescue`            | Every exit plus one claim for all of a wallet's bids in an auction  |
 
 ## Supported Networks
 
@@ -85,6 +96,7 @@ Block times are measured, not assumed: Base produces a block every 0.2 seconds a
 - Every address, number, hash, and RPC URL is validated, then double-quoted, before it reaches a command.
 - Token names, symbols, and revert text are untrusted: shown only as inline code, never used in commands.
 - A validation hook can reject any bid; the skill never suggests a way around one.
+- The only transactions the skill sends go to a local `anvil` fork, from a placeholder address, to preview results. Nothing there reaches a real chain.
 - A passing verdict means the auction is configured soundly, not that the token is worth buying. Before its first report, the skill shows an educational-use notice and points to the repo root `DISCLAIMER.md`.
 
 ## Related Resources

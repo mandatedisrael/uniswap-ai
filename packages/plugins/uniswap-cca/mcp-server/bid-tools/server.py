@@ -3,7 +3,8 @@
 CCA Bid Tools MCP Server
 
 Offline calculation tools for bidding in a Continuous Clearing Auction (CCA).
-No network access, no keys, no shell: every tool is a pure function from logic.py.
+No network access, no keys, no shell: every tool is a pure function from the
+modules in this directory. Transactions are built unsigned and never sent.
 
 Large integers (Q96 prices, supplies, raw amounts) are passed in and returned
 as decimal strings, because JSON numbers above 2**53 lose precision in many clients.
@@ -19,6 +20,8 @@ from mcp.types import TextContent, Tool
 
 from errors import explain_revert
 from exits import plan_exit
+from rescue import plan_rescue
+from scan import build_bid_scan, decode_bid_scan
 from txbuilder import build_bid, build_claim_batch, build_from_plan
 from logic import (
     analyze_schedule,
@@ -50,6 +53,25 @@ UINT = {"type": "string", "pattern": "^[0-9]{1,78}$", "description": "Unsigned i
 DECIMALS = {"type": "integer", "minimum": 0, "maximum": 36}
 PRICE = {"type": "string", "pattern": "^[0-9]*\\.?[0-9]+$", "description": "Human price as a decimal string, currency per whole token"}
 ADDRESS = {"type": "string", "pattern": "^0x[0-9a-fA-F]{40}$"}
+AUCTION_STATE = {
+    "type": "object",
+    "properties": {
+        "current_block": UINT, "end_block": UINT, "claim_block": UINT,
+        "last_checkpointed_block": UINT, "graduated": {"type": "boolean"},
+        "final_clearing_price": UINT, "final_graduated": {"type": "boolean"},
+        "live_clearing_price": UINT,
+    },
+    "required": ["current_block", "end_block", "claim_block", "last_checkpointed_block", "graduated"],
+}
+CHECKPOINTS = {
+    "type": "array",
+    "maxItems": 5000,
+    "items": {
+        "type": "object",
+        "properties": {"block": UINT, "clearing_price": UINT, "prev": UINT, "next": UINT},
+        "required": ["block", "clearing_price", "prev", "next"],
+    },
+}
 
 
 def _uint(arguments: dict, key: str, required: bool = True):
@@ -224,8 +246,9 @@ async def list_tools() -> list[Tool]:
             description=(
                 "Decide the next step for one bid (exitBid, exitPartiallyFilledBid with checkpoint hints, claimTokens, "
                 "checkpoint() first, wait, or done) and return its unsigned transaction. Pass the bid from "
-                "bids(uint256), the auction state, and every checkpoint from the bid's start block to "
-                "lastCheckpointedBlock, read with checkpoints(uint64)."
+                "bids(uint256), the auction state, and the checkpoints read with checkpoints(uint64) by walking prev "
+                "back from lastCheckpointedBlock until one is priced below the bid's max price or is the bid's "
+                "start block."
             ),
             inputSchema={
                 "type": "object",
@@ -237,27 +260,75 @@ async def list_tools() -> list[Tool]:
                         "properties": {"start_block": UINT, "exited_block": UINT, "max_price": UINT, "tokens_filled": UINT},
                         "required": ["start_block", "exited_block", "max_price", "tokens_filled"],
                     },
-                    "auction": {
-                        "type": "object",
-                        "properties": {
-                            "current_block": UINT, "end_block": UINT, "claim_block": UINT,
-                            "last_checkpointed_block": UINT, "graduated": {"type": "boolean"},
-                            "final_clearing_price": UINT, "final_graduated": {"type": "boolean"},
-                            "live_clearing_price": UINT,
-                        },
-                        "required": ["current_block", "end_block", "claim_block", "last_checkpointed_block", "graduated"],
-                    },
-                    "checkpoints": {
+                    "auction": AUCTION_STATE,
+                    "checkpoints": CHECKPOINTS,
+                },
+                "required": ["auction_address", "bid_id", "bid", "auction", "checkpoints"],
+            },
+        ),
+        Tool(
+            name="build_bid_scan",
+            description=(
+                "Build one read-only Multicall3 call that reads up to 500 bids(uint256) of an auction, for finding a "
+                "wallet's bids without event logs. Run it with cast call against the returned `to`, then pass the "
+                "result to decode_bid_scan. Scan from 0 to nextBidId() - 1."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction": ADDRESS,
+                    "start_id": UINT,
+                    "count": {"type": "integer", "minimum": 1, "maximum": 500},
+                },
+                "required": ["auction", "start_id", "count"],
+            },
+        ),
+        Tool(
+            name="decode_bid_scan",
+            description=(
+                "Decode a build_bid_scan result into bids (id, owner, start block, exited block, max price, amount, "
+                "tokens filled). With owner, return only that owner's bids. Ids that reverted do not exist yet."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "result": {"type": "string", "pattern": "^0x[0-9a-fA-F]*$", "maxLength": 400000},
+                    "start_id": UINT,
+                    "owner": ADDRESS,
+                },
+                "required": ["result", "start_id"],
+            },
+        ),
+        Tool(
+            name="plan_rescue",
+            description=(
+                "Plan the recovery of every bid one owner has in one auction: plan each bid's exit, then return one "
+                "ordered list of unsigned transactions (exits, then one claim for all bids with tokens). Status is "
+                "ready, checkpoint_first, wait, or done. Pass bids from decode_bid_scan and checkpoints walked back "
+                "until one is priced below the lowest max price among the bids, or the earliest start block."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "auction_address": ADDRESS,
+                    "owner": ADDRESS,
+                    "auction": AUCTION_STATE,
+                    "checkpoints": CHECKPOINTS,
+                    "bids": {
                         "type": "array",
-                        "maxItems": 5000,
+                        "minItems": 1,
+                        "maxItems": 500,
                         "items": {
                             "type": "object",
-                            "properties": {"block": UINT, "clearing_price": UINT, "prev": UINT, "next": UINT},
-                            "required": ["block", "clearing_price", "prev", "next"],
+                            "properties": {
+                                "bid_id": UINT, "owner": ADDRESS, "start_block": UINT, "exited_block": UINT,
+                                "max_price": UINT, "tokens_filled": UINT,
+                            },
+                            "required": ["bid_id", "owner", "start_block", "exited_block", "max_price", "tokens_filled"],
                         },
                     },
                 },
-                "required": ["auction_address", "bid_id", "bid", "auction", "checkpoints"],
+                "required": ["auction_address", "owner", "auction", "checkpoints", "bids"],
             },
         ),
         Tool(
@@ -387,22 +458,56 @@ def _build_bid(arguments: dict) -> dict:
     return build_bid(params)
 
 
-def _plan_exit(arguments: dict) -> dict:
-    bid = _uints(arguments.get("bid"), ["start_block", "exited_block", "max_price", "tokens_filled"])
-    raw_auction = arguments.get("auction")
-    auction = _uints(raw_auction, ["current_block", "end_block", "claim_block", "last_checkpointed_block",
-                                   "final_clearing_price", "live_clearing_price"],
+def _auction_state(raw: Any) -> dict:
+    auction = _uints(raw, ["current_block", "end_block", "claim_block", "last_checkpointed_block",
+                           "final_clearing_price", "live_clearing_price"],
                      optional=("final_clearing_price", "live_clearing_price"))
-    auction["graduated"] = raw_auction.get("graduated")
-    if "final_graduated" in raw_auction:
-        auction["final_graduated"] = raw_auction["final_graduated"]
+    auction["graduated"] = raw.get("graduated")
+    if "final_graduated" in raw:
+        auction["final_graduated"] = raw["final_graduated"]
+    return auction
+
+
+def _checkpoints(items: Any) -> dict:
+    if not isinstance(items, list):
+        raise ValueError("checkpoints must be a list")
     checkpoints = {}
-    for item in arguments.get("checkpoints") or []:
+    for item in items:
         cp = _uints(item, ["block", "clearing_price", "prev", "next"])
         checkpoints[cp.pop("block")] = cp
-    plan = plan_exit(_uint(arguments, "bid_id"), bid, auction, checkpoints)
+    return checkpoints
+
+
+def _plan_exit(arguments: dict) -> dict:
+    bid = _uints(arguments.get("bid"), ["start_block", "exited_block", "max_price", "tokens_filled"])
+    plan = plan_exit(_uint(arguments, "bid_id"), bid, _auction_state(arguments.get("auction")),
+                     _checkpoints(arguments.get("checkpoints")))
     plan["transaction"] = build_from_plan(arguments.get("auction_address"), plan)
     return plan
+
+
+def _build_bid_scan(arguments: dict) -> dict:
+    count = arguments.get("count")
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ValueError("count must be an integer")
+    return build_bid_scan(arguments.get("auction"), _uint(arguments, "start_id"), count)
+
+
+def _decode_bid_scan(arguments: dict) -> dict:
+    return decode_bid_scan(arguments.get("result"), _uint(arguments, "start_id"), arguments.get("owner"))
+
+
+def _plan_rescue(arguments: dict) -> dict:
+    raw_bids = arguments.get("bids")
+    if not isinstance(raw_bids, list):
+        raise ValueError("bids must be a list")
+    bids = []
+    for raw in raw_bids:
+        bid = _uints(raw, ["bid_id", "start_block", "exited_block", "max_price", "tokens_filled"])
+        bid["owner"] = raw.get("owner")
+        bids.append(bid)
+    return plan_rescue(arguments.get("auction_address"), arguments.get("owner"),
+                       _auction_state(arguments.get("auction")), _checkpoints(arguments.get("checkpoints")), bids)
 
 
 def _build_claim_batch(arguments: dict) -> dict:
@@ -447,6 +552,9 @@ HANDLERS = {
     "build_bid": _build_bid,
     "plan_exit": _plan_exit,
     "build_claim_batch": _build_claim_batch,
+    "build_bid_scan": _build_bid_scan,
+    "decode_bid_scan": _decode_bid_scan,
+    "plan_rescue": _plan_rescue,
     "vet_auction": _vet_auction,
 }
 

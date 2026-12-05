@@ -154,7 +154,7 @@ def explain_revert(revert_data: str, _depth: int = 0) -> dict:
     types = _args(signature)
     if signature == "Error(string)":
         text = _abi_string_or_bytes(payload).decode("utf-8", errors="replace")
-        result["args"] = [sanitize_untrusted_text(text, max_length=200)]
+        result["args"] = [sanitize_untrusted_text(text)]
         result["untrusted"] = True
     elif signature == "Panic(uint256)":
         code = int.from_bytes(payload[:32], "big") if len(payload) >= 32 else None

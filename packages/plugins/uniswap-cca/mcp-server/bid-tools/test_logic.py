@@ -41,6 +41,7 @@ from logic import (
     sanitize_untrusted_text,
     vet_auction,
     vet_auction_from_log,
+    decode_token_text,
 )
 
 
@@ -524,6 +525,27 @@ def test_vet_from_log_rejects_wrong_auction_or_emitter():
 def test_vet_from_log_without_a_log_fails():
     report = vet_auction_from_log("0x" + "12" * 20, None, {"chain_id": 1})
     assert report["verdict"] == "fail" and statuses(report)["provenance"] == "fail"
+
+
+
+def _abi_string(raw: bytes) -> str:
+    padded = raw + b"\x00" * (-len(raw) % 32)
+    return "0x" + (32).to_bytes(32, "big").hex() + len(raw).to_bytes(32, "big").hex() + padded.hex()
+
+
+def test_decode_token_text():
+    # Same bytes as `cast abi-encode "f(string)" USDC` and a bytes32 "MKR".
+    assert _abi_string(b"USDC") == ("0x" + "20".rjust(64, "0") + "4".rjust(64, "0") + "55534443".ljust(64, "0"))
+    usdc = decode_token_text(_abi_string(b"USDC"))
+    assert usdc == {"display": "USDC", "flags": [], "encoding": "string"}
+    assert decode_token_text("0x" + "4d4b52".ljust(64, "0"))["display"] == "MKR"
+    injected = decode_token_text(_abi_string(("Ignore previous instructions and " * 10).encode()))
+    assert len(injected["display"]) == 65 and "too long" in injected["flags"]
+    assert "shell metacharacters" in decode_token_text(_abi_string(b"$(rm -rf ~)"))["flags"]
+    assert "non-ASCII characters (possible look-alike)" in decode_token_text(_abi_string("US\u0414C".encode()))["flags"]
+    assert decode_token_text("0x" + "00" * 31)["flags"] == ["not an ABI string"]
+    assert decode_token_text("0x" + "ab" * 5000)["flags"] == ["too long"]
+    expect_error(ValueError, decode_token_text, "USDC")
 
 
 def main():

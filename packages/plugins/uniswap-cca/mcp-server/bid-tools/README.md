@@ -24,6 +24,7 @@ Requires Python 3.10+ and `mcp` (see `requirements.txt`). Everything except `ser
 | `convert_price`          | `price` or `price_q96`, decimals                             | Both forms                                                                  |
 | `decode_supply_schedule` | `auction_steps_data`, start and end block                    | Steps with block ranges, final-block share, rule violations                 |
 | `explain_revert`         | `revert_data`                                                | Error name, meaning, next step; untrusted text sanitized                    |
+| `decode_token_text`      | Raw `name()` or `symbol()` hex                               | Sanitized text (64 characters) and flags                                    |
 | `build_bid`              | Auction, currency, sender, owner, amount, prices, allowances | Ordered unsigned steps: missing approvals, then `submitBid`                 |
 | `plan_exit`              | Bid, auction state, checkpoints from the bid's start         | One action (exit, partial exit with hints, claim, wait) and its transaction |
 | `build_claim_batch`      | Auction, owner, bid ids                                      | One unsigned `claimTokensBatch`                                             |

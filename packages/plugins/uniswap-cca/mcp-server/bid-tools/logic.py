@@ -403,6 +403,38 @@ def _dynamic_bytes(data: bytes, offset: int) -> bytes:
     return data[start:start + length]
 
 
+MAX_TOKEN_TEXT_HEX = 4096
+
+
+def decode_token_text(raw: str) -> dict:
+    """
+    Decode a token's name() or symbol() from the raw eth_call result, then sanitize it.
+
+    Reading the raw hex (cast call without a return type) keeps the creator's text
+    out of the agent's context until it has been cleaned. Accepts an ABI string
+    or a bytes32 (older tokens such as MKR return bytes32). Returns
+    sanitize_untrusted_text's {display, flags} plus "encoding".
+    """
+    if isinstance(raw, str) and len(raw) > MAX_TOKEN_TEXT_HEX:
+        return {"display": "", "flags": ["too long"], "encoding": "rejected"}
+    data = _hex_bytes("raw", raw)
+    if len(data) == 32:
+        text, encoding = data.rstrip(b"\x00"), "bytes32"
+    else:
+        try:
+            offset = _word(data, 0)
+            if offset != 32:
+                raise ValueError("unexpected offset")
+            text, encoding = _dynamic_bytes(data, offset), "string"
+        except ValueError:
+            return {"display": "", "flags": ["not an ABI string"], "encoding": "unknown"}
+    result = sanitize_untrusted_text(text.decode("utf-8", errors="replace"))
+    if "�" in result["display"] and "invalid UTF-8" not in result["flags"]:
+        result["flags"].append("invalid UTF-8")
+    result["encoding"] = encoding
+    return result
+
+
 def _address_from_word(value: int, name: str) -> str:
     if value >> 160:
         raise ValueError(f"{name} is not a valid address word")

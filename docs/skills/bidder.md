@@ -78,6 +78,7 @@ The `cca-bid-tools` server is offline: no network access, no keys, pure calculat
 | `convert_price`          | Convert between human and Q96 prices                                |
 | `decode_supply_schedule` | Decode `auctionStepsData` and check it against the contract's rules |
 | `explain_revert`         | Explain revert data; unwraps validation hook reasons as untrusted   |
+| `decode_token_text`      | A token's name or symbol, sanitized from the raw call result        |
 | `build_bid`              | Unsigned approvals and `submitBid` for one bid                      |
 | `plan_exit`              | Next step for a bid (exit, partial exit with hints, claim, or wait) |
 | `build_claim_batch`      | One `claimTokensBatch` for several exited bids                      |

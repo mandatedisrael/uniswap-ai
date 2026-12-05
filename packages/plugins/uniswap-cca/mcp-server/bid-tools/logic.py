@@ -18,6 +18,7 @@ Q96 = 1 << 96
 # Uniswap/continuous-clearing-auction v2.1.0.
 MIN_FLOOR_PRICE = (1 << 32) + 1
 MIN_TICK_SPACING = 2
+MPS = 10_000_000  # milli-basis points: the whole supply
 MAX_TOTAL_SUPPLY = 1 << 100
 MAX_V4_PRICE = (1 << 160) - 1
 LOWER_TOTAL_SUPPLY_THRESHOLD = 1 << 62
@@ -184,3 +185,69 @@ def check_bid_price(
             "detail": "max price is above the auction's maximum bid price",
         })
     return problems
+
+
+# --- Supply schedule -------------------------------------------------------------
+
+_STEP_BYTES = 8  # each step is a uint64: mps (24 bits) | blockDelta (40 bits)
+
+
+def decode_steps(auction_steps_data: str) -> list[dict[str, int]]:
+    """
+    Decode the auction's packed supply schedule (as returned on-chain) into
+    a list of {mps, blockDelta}. Mirrors StepLib.parse and the length checks
+    in StepStorage's constructor.
+    """
+    if not isinstance(auction_steps_data, str):
+        raise TypeError("auction_steps_data must be a 0x-prefixed hex string")
+    text = auction_steps_data.strip()
+    if not text.startswith("0x") or any(c not in "0123456789abcdefABCDEF" for c in text[2:]):
+        raise ValueError("auction_steps_data must be a 0x-prefixed hex string")
+    raw = bytes.fromhex(text[2:]) if len(text) % 2 == 0 else None
+    if raw is None:
+        raise ValueError("auction_steps_data has an odd number of hex digits")
+    if len(raw) == 0 or len(raw) % _STEP_BYTES != 0:
+        raise ValueError("auction_steps_data length must be a non-zero multiple of 8 bytes")
+    steps = []
+    for offset in range(0, len(raw), _STEP_BYTES):
+        word = int.from_bytes(raw[offset:offset + _STEP_BYTES], "big")
+        steps.append({"mps": word >> 40, "blockDelta": word & 0xFFFFFFFFFF})
+    return steps
+
+
+def analyze_schedule(steps: list[dict[str, int]], start_block: int, end_block: int) -> dict:
+    """
+    Check a decoded schedule against the contract's rules and describe it.
+
+    Returns the per-step block ranges, the share of supply released in the
+    final block, and a list of problems (an empty list means the schedule is
+    one the contract would have accepted).
+    """
+    _check_uint("start_block", start_block)
+    _check_uint("end_block", end_block)
+    problems = []
+    if start_block >= end_block:
+        problems.append("start block is not before end block (InvalidEndBlock)")
+    total_mps = 0
+    block = start_block
+    ranges = []
+    for i, step in enumerate(steps):
+        mps, delta = step.get("mps"), step.get("blockDelta")
+        _check_uint(f"steps[{i}].mps", mps)
+        _check_uint(f"steps[{i}].blockDelta", delta)
+        if delta == 0:
+            problems.append(f"step {i} has zero length (StepBlockDeltaCannotBeZero)")
+        ranges.append({"mps": mps, "startBlock": block, "endBlock": block + delta})
+        total_mps += mps * delta
+        block += delta
+    if total_mps != MPS:
+        problems.append(f"schedule sells {total_mps} mps, not {MPS} (InvalidStepDataMps)")
+    if block != end_block:
+        problems.append(f"schedule ends at block {block}, not {end_block} (InvalidEndBlockGivenStepData)")
+    final_block_share = Fraction(steps[-1]["mps"], MPS) if steps else Fraction(0)
+    return {
+        "steps": ranges,
+        "total_mps": total_mps,
+        "final_block_share": final_block_share,
+        "problems": problems,
+    }

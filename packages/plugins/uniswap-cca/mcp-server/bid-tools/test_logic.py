@@ -12,9 +12,12 @@ from logic import (
     LOWER_TOTAL_SUPPLY_THRESHOLD,
     MAX_TOTAL_SUPPLY,
     MAX_V4_PRICE,
+    MPS,
     Q96,
     align_to_tick,
+    analyze_schedule,
     check_bid_price,
+    decode_steps,
     format_decimal,
     lowest_valid_bid_price,
     max_bid_price,
@@ -130,6 +133,41 @@ def test_check_bid_price():
     errors = {p["error"] for p in check_bid_price(105, 110, 10, 100)}
     assert errors == {"TickPriceNotAtBoundary", "BidMustBeAboveClearingPrice", "InvalidBidPriceTooHigh"}
     assert [p["error"] for p in check_bid_price(100, 100, 10, 10**6)] == ["BidMustBeAboveClearingPrice"]
+
+
+# --- Supply schedule -----------------------------------------------------------
+
+
+def encode(steps):
+    """Same packing as the supply-schedule server's encode_supply_schedule."""
+    return "0x" + "".join(((s["mps"] << 40) | s["blockDelta"]).to_bytes(8, "big").hex() for s in steps)
+
+
+def test_decode_steps_round_trip():
+    steps = [{"mps": 1000, "blockDelta": 7000}, {"mps": 3_000_000, "blockDelta": 1}]
+    assert decode_steps(encode(steps)) == steps
+
+
+def test_decode_steps_rejects_bad_data():
+    for bad in ["", "0x", "0xzz", "abcd", "0x" + "00" * 7, "0x" + "00" * 9, "0x123"]:
+        expect_error(ValueError, decode_steps, bad)
+    expect_error(TypeError, decode_steps, b"\x00" * 8)
+
+
+def test_analyze_schedule_valid():
+    steps = [{"mps": 1000, "blockDelta": 7000}, {"mps": 3_000_000, "blockDelta": 1}]
+    result = analyze_schedule(steps, 100, 7101)
+    assert result["problems"] == []
+    assert result["total_mps"] == MPS
+    assert result["final_block_share"] == Fraction(3, 10)
+    assert result["steps"][1] == {"mps": 3_000_000, "startBlock": 7100, "endBlock": 7101}
+
+
+def test_analyze_schedule_flags_contract_violations():
+    steps = [{"mps": 1000, "blockDelta": 0}, {"mps": 1, "blockDelta": 5}]
+    problems = " ".join(analyze_schedule(steps, 10, 5)["problems"])
+    for code in ["InvalidEndBlock", "StepBlockDeltaCannotBeZero", "InvalidStepDataMps", "InvalidEndBlockGivenStepData"]:
+        assert code in problems, code
 
 
 def main():

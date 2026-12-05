@@ -11,6 +11,14 @@ mcp-server/
 │   ├── requirements.txt
 │   ├── setup.sh
 │   └── README.md
+├── bid-tools/          # Offline calculations for bidders
+│   ├── server.py
+│   ├── logic.py
+│   ├── errors.py
+│   ├── fixtures/
+│   ├── requirements.txt
+│   ├── setup.sh
+│   └── README.md
 └── README.md           # This file
 ```
 
@@ -36,6 +44,26 @@ cd supply-schedule
 
 - Python 3.10+
 - pip3
+
+### bid-tools
+
+Offline price, tick, provenance, vetting, and revert calculations for the `bidder` skill. No network access, no keys.
+
+**Tools:**
+
+- `verify_auction_created`: Verify an `AuctionCreated` log came from an official factory and decode the auction's configuration
+- `vet_auction`: Check an auction against every bidder-side risk and return a verdict
+- `plan_bid_price`: Turn a max price into a tick-aligned Q96 bid price
+- `convert_price`: Convert between human and Q96 prices
+- `decode_supply_schedule`: Decode and check `auctionStepsData`
+- `explain_revert`: Explain CCA, Permit2, and Solidity revert data
+
+**Setup:**
+
+```bash
+cd bid-tools
+./setup.sh
+```
 
 ## Adding New Servers
 

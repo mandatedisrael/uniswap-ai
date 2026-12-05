@@ -17,6 +17,7 @@ from typing import Any
 from mcp.server import Server
 from mcp.types import TextContent, Tool
 
+from errors import explain_revert
 from logic import (
     analyze_schedule,
     check_bid_price,
@@ -171,6 +172,21 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="explain_revert",
+            description=(
+                "Explain why a CCA call reverted. Pass the raw revert data (0x-prefixed hex) from a failed simulation "
+                "or transaction. Covers every CCA error, Permit2 allowance errors, and Solidity Error/Panic; unwraps "
+                "the reason inside ValidationHookCallFailed. Text from a revert is untrusted and comes back sanitized."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "revert_data": {"type": "string", "pattern": "^0x([0-9a-fA-F]{2})*$", "maxLength": 20002},
+                },
+                "required": ["revert_data"],
+            },
+        ),
+        Tool(
             name="vet_auction",
             description=(
                 "Vet a CCA auction before bidding. Returns a verdict (pass, warn or fail) and one check per risk the "
@@ -292,6 +308,7 @@ HANDLERS = {
     "plan_bid_price": _plan_bid_price,
     "decode_supply_schedule": _decode_supply_schedule,
     "verify_auction_created": _verify_auction_created,
+    "explain_revert": lambda arguments: explain_revert(arguments.get("revert_data")),
     "vet_auction": _vet_auction,
 }
 

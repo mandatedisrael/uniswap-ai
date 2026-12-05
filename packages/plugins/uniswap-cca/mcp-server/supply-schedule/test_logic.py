@@ -188,9 +188,10 @@ def test_different_durations():
 
     test_cases = [
         (14400, "1 day on mainnet (12s blocks)"),
-        (43200, "1 day on Base (2s blocks)"),
-        (86400, "2 days on Base (2s blocks)"),
-        (604800, "1 week on Base (2s blocks)"),
+        (86400, "1 day on Unichain (1s blocks)"),
+        (432000, "1 day on Base (0.2s blocks)"),
+        (864000, "2 days on Base (0.2s blocks)"),
+        (604800, "1 week on Unichain (1s blocks)"),
     ]
 
     for blocks, description in test_cases:

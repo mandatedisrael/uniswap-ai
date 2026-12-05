@@ -96,7 +96,7 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "auction_blocks": {
                         "type": "integer",
-                        "description": "Total number of blocks for the auction (e.g., 86400 for 2 days on Base with 2s blocks)",
+                        "description": "Total number of blocks for the auction (e.g., 86400 for 1 day on Unichain with 1s blocks, 864000 for 2 days on Base with 0.2s blocks)",
                         "minimum": 1
                     },
                     "prebid_blocks": {

@@ -68,10 +68,12 @@ The skill produces a JSON configuration keyed by chain ID:
 | ---------------- | -------- | ---------- |
 | Ethereum         | 1        | 12s        |
 | Unichain         | 130      | 1s         |
-| Unichain Sepolia | 1301     | 2s         |
-| Base             | 8453     | 2s         |
-| Arbitrum         | 42161    | 2s         |
+| Unichain Sepolia | 1301     | 1s         |
+| Base             | 8453     | 0.2s       |
+| Arbitrum         | 42161    | ~0.25s     |
 | Sepolia          | 11155111 | 12s        |
+
+Block times were measured on 2026-12-05 and change over time (Base moved from 2s to 0.2s blocks), so the configurator measures them from the RPC before converting durations to blocks. On Base and Arbitrum, auctions longer than about 3 days skew the supply curve, because the per-block release rate is a whole number.
 
 ## Related Resources
 

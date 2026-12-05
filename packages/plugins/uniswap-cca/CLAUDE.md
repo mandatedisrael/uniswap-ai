@@ -122,9 +122,12 @@ Encodes supply schedules to bytes for onchain deployment.
 
 - Ethereum Mainnet (chain ID: 1, 12s blocks)
 - Unichain Mainnet (chain ID: 130, 1s blocks)
-- Unichain Sepolia (chain ID: 1301, 2s blocks)
-- Base (chain ID: 8453, 2s blocks)
-- Arbitrum (chain ID: 42161, 2s blocks)
+- Unichain Sepolia (chain ID: 1301, 1s blocks)
+- Base (chain ID: 8453, 0.2s blocks)
+- Arbitrum (chain ID: 42161, about 0.25s blocks)
+
+Block times were measured on 2026-12-05 and change over time (Base moved from 2s to 0.2s), so the configurator measures them from the RPC before converting durations to blocks. On Base and Arbitrum, auctions longer than about 3 days skew the supply curve, because `mps` is a whole number per block.
+
 - Sepolia (chain ID: 11155111, 12s blocks)
 
 ## Deployer Skill

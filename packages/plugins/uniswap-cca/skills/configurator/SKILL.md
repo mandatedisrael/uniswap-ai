@@ -65,6 +65,14 @@ Collect parameters in these batches:
 - Prompt: "Which network to deploy on?"
 - Options: "Ethereum Mainnet", "Unichain (Mainnet)", "Unichain Sepolia (Testnet)", "Base", "Arbitrum", "Sepolia"
 - Store: `chainId`, `blockTime`, `rpcUrl`, `currencyDecimals` (for selected currency)
+- **Measure `blockTime`** from the RPC before converting any duration to blocks. Block times change (Base moved from 2 s to 0.2 s blocks), and a wrong one makes every duration wrong by the same factor:
+
+  ```bash
+  cast block latest --field timestamp --rpc-url "$RPC_URL"
+  cast block "$OLDER_BLOCK" --field timestamp --rpc-url "$RPC_URL"
+  ```
+
+  Use `$OLDER_BLOCK = latest - 1000` and `blockTime = (newer - older) / 1000`. If the measurement differs from the table below by more than 10%, use the measurement and tell the user. If the RPC cannot be reached, use the table value and say it is unmeasured.
 
 **Question 2: Token Address**
 
@@ -274,6 +282,8 @@ Ask the user what they want to do:
 
 Store these for quick reference:
 
+Block times were measured over 1,000 blocks on 2026-12-05. They are a fallback: always measure (Batch 2).
+
 ```typescript
 const NETWORKS = {
   1: {
@@ -290,19 +300,19 @@ const NETWORKS = {
   },
   1301: {
     name: 'Unichain Sepolia (Testnet)',
-    blockTime: 2,
+    blockTime: 1,
     rpc: 'https://sepolia.unichain.org',
     usdc: '0x078D782b760474a361dDA0AF3839290b0EF57AD6',
   },
   8453: {
     name: 'Base',
-    blockTime: 2,
+    blockTime: 0.2,
     rpc: 'https://mainnet.base.org',
     usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
   },
   42161: {
     name: 'Arbitrum',
-    blockTime: 2,
+    blockTime: 0.25,
     rpc: 'https://arb1.arbitrum.io/rpc',
     usdc: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
   },
@@ -418,8 +428,12 @@ Create a JSON configuration file (e.g., `script/auction-config.json`):
 
 **Block times by network:**
 
-- Mainnet, Sepolia: 12s per block
-- Unichain, Base, Arbitrum: 2s per block
+- Mainnet, Sepolia: 12 s per block
+- Unichain, Unichain Sepolia: 1 s per block
+- Arbitrum: about 0.25 s per block
+- Base: 0.2 s per block
+
+Measure before use (Batch 2). One day is 7,200 blocks on Ethereum, 86,400 on Unichain, about 345,600 on Arbitrum, and 432,000 on Base.
 
 #### Pricing Parameters
 
@@ -560,9 +574,9 @@ The algorithm automatically calculates:
 3. Block durations that DECREASE over time (convex curve property)
 4. Final block adjustment so that `sum(mps * blockDelta)` is exactly 10,000,000 MPS
 
-### Example: 2-day auction on Base
+### Example: 1-day auction on Unichain
 
-Base uses 2s blocks, so 2 days = 86400 blocks.
+Unichain uses 1 s blocks, so 1 day = 86,400 blocks.
 
 Call `generate_supply_schedule` with:
 
@@ -614,6 +628,19 @@ Call `generate_supply_schedule` with:
 - Token amounts per step are approximately equal (~5.8333% each)
 - Final block contains 29.88% of all tokens
 - `sum(mps * blockDelta)` is exactly 10,000,000 MPS (the `mps` column alone sums to far less)
+
+### Long auctions on fast chains
+
+`mps` is a whole number per block. On Base (0.2 s) and Arbitrum (about 0.25 s), a long auction has so many blocks that each step's rate is only a few `mps`, and rounding skews the curve. Measured with the default 12 steps:
+
+| Auction          | Blocks    | Final block | Step shares |
+| ---------------- | --------- | ----------- | ----------- |
+| 2 days, Base     | 864,000   | 30.1%       | 5.5–6.2%    |
+| 3 days, Base     | 1,296,000 | 29.1%       | 5.4–6.5%    |
+| 7 days, Base     | 3,024,000 | 26.3%       | 4.8–7.6%    |
+| 7 days, Arbitrum | 2,419,200 | 32.9%       | 4.8–6.6%    |
+
+Fewer steps do not fix it. After generating a schedule, read `summary.final_block_percentage`: if it is below 28% or above 32%, show the user the shift and recommend an auction of 3 days or less on these chains, or let them accept the skewed curve knowingly. A final block below about 30% also weakens the auction against last-block sniping, and the bidder skill warns about it.
 
 ### Example: With prebid period
 

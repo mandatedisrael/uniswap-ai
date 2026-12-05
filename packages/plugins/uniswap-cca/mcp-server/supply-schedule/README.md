@@ -114,7 +114,8 @@ Generates a CCA supply schedule using a normalized convex curve.
 **Parameters:**
 
 - `auction_blocks` (required): Total number of blocks for the auction
-  - Example: 86400 for 2 days on Base (2s blocks)
+  - Example: 864000 for 2 days on Base (0.2s blocks)
+  - Example: 86400 for 1 day on Unichain (1s blocks)
   - Example: 14400 for 1 day on Mainnet (12s blocks)
 - `prebid_blocks` (optional): Number of blocks for prebid period with 0 mps
   - Default: 0

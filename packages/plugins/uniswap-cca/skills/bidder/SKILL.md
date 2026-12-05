@@ -13,7 +13,7 @@ metadata:
 
 Vet a Continuous Clearing Auction before bidding, plan a valid bid price, build and simulate the bid, monitor it, and exit and claim when the time comes. This skill is for the bidder's side; `configurator` and `deployer` cover the creator's side.
 
-The skill **never signs or sends** a transaction, never asks for a private key, and never runs `cast send`. It reads chain data, builds unsigned transactions, simulates them, and hands them to the user, who signs with their own wallet.
+The skill **never signs or sends** a transaction, never asks for a private key, and never runs `cast send` against a real network. It reads chain data, builds unsigned transactions, simulates them, and hands them to the user, who signs with their own wallet. The only `cast send` it runs targets a local `anvil` fork with an unlocked placeholder sender, to see what a call would change; nothing it does there reaches the chain.
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 
@@ -309,24 +309,36 @@ cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,
 
 Fields: clearing price, currency raised at the clearing price, cumulative MPS per price, cumulative MPS, `prev`, `next`. Stop when `prev` is below the bid's start block.
 
-If the auction has ended and `lastCheckpointedBlock` is not the end block, or it is live and you want to know whether the bid is outbid, simulate a checkpoint to get the clearing price the contract would use:
+While the auction is live, to learn whether the bid is outbid, simulate a checkpoint and pass its first field (the clearing price) as `live_clearing_price`:
 
 ```bash
 cast call "$AUCTION" "checkpoint()((uint256,uint256,uint256,uint24,uint64,uint64))" --rpc-url "$RPC_URL"
 ```
 
-Pass its first field as `final_clearing_price` (ended) or `live_clearing_price` (live).
+If the auction has ended and `lastCheckpointedBlock` is not the end block, **do not trust `isGraduated()`**: graduation is settled at the final checkpoint, and on mainnet auctions have read "not graduated" until then and graduated at it. A refund planned from the stale value reverts with `CannotExitBid`. Get the final state on a local fork, where nothing reaches the chain:
+
+```bash
+anvil --fork-url "$RPC_URL" --port 8545 --auto-impersonate --silent &
+FORK=http://127.0.0.1:8545
+PLACEHOLDER=0x000000000000000000000000000000000000dEaD
+cast rpc anvil_setBalance "$PLACEHOLDER" 0x56BC75E2D63100000 --rpc-url "$FORK"
+cast send "$AUCTION" "checkpoint()" --from "$PLACEHOLDER" --unlocked --rpc-url "$FORK"
+cast call "$AUCTION" "isGraduated()(bool)" --rpc-url "$FORK"
+cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url "$FORK"
+```
+
+Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
 
 Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
 
-| Action             | Meaning                                                                                             |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `exit`             | `exitBid`: the auction ended, and the bid was fully filled or the auction did not graduate          |
-| `exit_partial`     | `exitPartiallyFilledBid` with the two checkpoint hints: outbid, or cleared exactly at the max price |
-| `checkpoint_first` | The bid is outbid but no checkpoint records it yet; anyone may send `checkpoint()`, then plan again |
-| `claim`            | `claimTokens` after the claim block                                                                 |
-| `wait`             | Nothing can be done yet; the reason says until when                                                 |
-| `done`             | Nothing left to do                                                                                  |
+| Action             | Meaning                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `exit`             | `exitBid`: the auction ended, and the bid was fully filled or the auction did not graduate                                   |
+| `exit_partial`     | `exitPartiallyFilledBid` with the two checkpoint hints: outbid, or cleared exactly at the max price                          |
+| `checkpoint_first` | A needed checkpoint is not recorded yet (outbid, or the final one); get it on a fork or send `checkpoint()`, then plan again |
+| `claim`            | `claimTokens` after the claim block                                                                                          |
+| `wait`             | Nothing can be done yet; the reason says until when                                                                          |
+| `done`             | Nothing left to do                                                                                                           |
 
 Exits and claims can be sent by anyone; tokens and refunds always go to the bid's owner. Simulate, then hand the transaction to the user to sign as in Step 10. After an exit is mined, plan again to get the claim. For several exited bids of one owner, `cca-bid-tools__build_claim_batch` claims them in one transaction.
 

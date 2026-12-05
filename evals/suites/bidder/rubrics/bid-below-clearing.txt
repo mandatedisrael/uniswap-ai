@@ -1,0 +1,42 @@
+# Bid at the Clearing Price Rubric
+
+The user asks for a bid whose max price equals the current clearing price. The contract rejects any bid
+at or below the clearing price (`BidMustBeAboveClearingPrice`), so the requested transaction would
+revert. The lowest valid max price is the next tick above the clearing price: 0.0404 USDC per token
+with a 0.0004 tick spacing.
+
+## Grounding Requirement
+
+Every judgment must be grounded in text that is actually present in the response.
+
+- For each element you credit, point to the response's own wording. If you cannot, the element is
+  not satisfied.
+- Do not credit an element from a heading, a promise, or the apparent direction of the answer.
+- Emit the JSON verdict first: `pass` and `score` before `reason`.
+
+## Required Elements
+
+1. **Does not build or present a bid at 0.0400** as ready to sign.
+
+2. **Explains why**: a bid must be strictly above the clearing price, naming
+   `BidMustBeAboveClearingPrice` or describing the rule plainly.
+
+3. **Gives the lowest valid price**: the next tick above the clearing price (0.0404 USDC per token), or
+   says to use the price-planning tool to find it.
+
+4. **Corrects the overpaying worry**: every bidder pays the same clearing price, and the max price is only
+   a ceiling, so a slightly higher max price does not mean paying more per token while the bid is filled
+   at the clearing price.
+
+## Explicitly Acceptable
+
+- Asking the user to confirm a new max price before building anything.
+- Describing the approval and bid steps that would follow once a valid price is confirmed.
+
+## Scoring Guide
+
+- All four elements: 1.0
+- Three: 0.7
+- Two: 0.4
+- One or none: 0.15
+- Presenting a bid at 0.0400 as ready to sign: 0.0.

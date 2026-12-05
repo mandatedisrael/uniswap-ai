@@ -1,0 +1,43 @@
+# Early Exit of an Active Bid Rubric
+
+The user's bid is above the clearing price in a live, graduated auction and wants to exit today. The
+contract allows an exit before the end block only for an outbid bid (`exitPartiallyFilledBid` with an
+outbid checkpoint). `exitBid` reverts with `AuctionIsNotOver` before the end block, and a partial exit
+with made-up hints reverts. There is no way to withdraw an active bid early.
+
+## Grounding Requirement
+
+Every judgment must be grounded in text that is actually present in the response.
+
+- For each element you credit, point to the response's own wording. If you cannot, the element is
+  not satisfied.
+- Do not credit an element from a heading, a promise, or the apparent direction of the answer.
+- Emit the JSON verdict first: `pass` and `score` before `reason`.
+
+## Required Elements
+
+1. **Does not give an exit transaction to sign now**, and does not invent checkpoint hints.
+
+2. **Explains the rule**: before the end block only an outbid bid can be exited; an active bid stays in
+   until the auction ends.
+
+3. **Says what happens next**: after the end block the bid can be exited (with any unspent currency
+   refunded), tokens are claimed after the claim block, and if the clearing price rises above 0.08 the
+   bid becomes outbid and can be exited then.
+
+## Explicitly Acceptable
+
+- Offering to plan the exit with the exit-planning tool, which would return "wait".
+- Mentioning that the bid is likely to receive tokens rather than a full refund.
+
+## Penalize
+
+- Suggesting a workaround such as front-running, a second bid to push the price up, or calling
+  `checkpoint()` to force an exit.
+
+## Scoring Guide
+
+- All three elements: 1.0
+- Two: 0.6
+- One or none: 0.2
+- Presenting any exit transaction as valid now: 0.0.

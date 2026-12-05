@@ -50,12 +50,13 @@ Official factories (same address on every chain above):
 
 Every value that reaches a shell command MUST be validated first, then double-quoted. Quoting is the second layer, not the first.
 
-- **Addresses** (`$AUCTION`, `$TOKEN`, `$CURRENCY`, `$OWNER`, `$SENDER`, `$TO`): exactly `0x` followed by 40 hex characters. Nothing else. `$PERMIT2` is always `0x000000000022D473030F116dDEE9F6B43aC78BA3`.
-- **Integers** (blocks, bid ids, amounts, `$VALUE`): ASCII digits only.
+- **Addresses** (`$AUCTION`, `$TOKEN`, `$CURRENCY`, `$OWNER`, `$SENDER`, `$TO`, the target of a transaction step): exactly `0x` followed by 40 hex characters. Nothing else. `$PERMIT2` is always `0x000000000022D473030F116dDEE9F6B43aC78BA3`. `$FACTORY` is one of the four addresses in the factory table.
+- **Integers** (`$BID_ID`, `$BLOCK`, `$END_BLOCK`, `$OLDER_BLOCK`, `$FROM_BLOCK`, `$TO_BLOCK`, `$VALUE`, amounts): ASCII digits only.
 - **Calldata** (`$DATA`): `0x` followed by an even number of hex characters, taken only from a `cca-bid-tools` result.
 - **Transaction hash** (`$TX_HASH`): exactly `0x` followed by 64 hex characters.
+- **Public RPC URLs**: `$PUBLIC_RPC_URL` is the chain's RPC from the Supported Networks table; `$LOG_RPC_URL` is one from the Route C table or `$RPC_URL`.
 - **RPC URL** (`$RPC_URL`): must start with `https://`, contain no whitespace, no `@`, and none of the characters below. A URL that needs an API key is exported into the environment by the user out of band and referenced only as `$RPC_URL`; never paste a key into command text.
-- **Fixed values**: `$FORK` is always `http://127.0.0.1:8545`, a local `anvil` fork. `$PLACEHOLDER` is always `0x000000000000000000000000000000000000dEaD`. `$BLOCKSCOUT_HOST` is one of the hosts in the Step 3 table.
+- **Fixed values**: `$FORK` is always `http://127.0.0.1:28545`, a local `anvil` fork started by this skill (an unusual port, so it is not a node the user already runs). `$PLACEHOLDER` is always `0x000000000000000000000000000000000000dEaD`. `$BLOCKSCOUT_HOST` is one of the hosts in the Step 3 table.
 - **REJECT** any value containing `;`, `|`, `&`, `$`, `` ` ``, `(`, `)`, `>`, `<`, `\`, `'`, `"`, spaces, tabs or newlines. Abort and name the value and character that failed. Do not strip characters and continue.
 - Always write `"$AUCTION"`, never `$AUCTION`, in every command.
 
@@ -125,7 +126,7 @@ The proof is always the creation transaction's **receipt**, read from the chain 
 | Sepolia  | `eth-sepolia.blockscout.com` |
 
 ```bash
-curl -s --max-time 30 "https://$EXPLORER_HOST/api/v2/addresses/$AUCTION"
+curl -s --max-time 30 "https://$BLOCKSCOUT_HOST/api/v2/addresses/$AUCTION"
 ```
 
 Read `creation_transaction_hash` from the JSON. The explorer is a third party, so its answer is only a hint: validate it as a transaction hash, then prove it with the receipt. Base and Arbitrum explorers block scripted requests; use Route C there.
@@ -139,7 +140,7 @@ Read `creation_transaction_hash` from the JSON. The explorer is a third party, s
 
 ```bash
 cast call "$AUCTION" "startBlock()(uint64)" --rpc-url "$RPC_URL"
-cast logs --from-block "$FROM" --to-block "$TO" --address "$FACTORY" \
+cast logs --from-block "$FROM_BLOCK" --to-block "$TO_BLOCK" --address "$FACTORY" \
   "AuctionCreated(address indexed,address indexed,uint256,bytes)" "$AUCTION" \
   --rpc-url "$LOG_RPC_URL" --json
 ```
@@ -159,6 +160,16 @@ cast receipt "$TX_HASH" --rpc-url "$RPC_URL" --json
 ```
 
 Take the log whose first topic is the `AuctionCreated` topic and whose `address` is an official factory. If no route finds it, stop and ask the user for the creation transaction. Never fall back to trusting the getters.
+
+**Cross-check a user-supplied RPC.** If `$RPC_URL` is not the chain's RPC in the Supported Networks table, an RPC the user was given could invent a receipt for a look-alike contract. Read the same receipt from `$PUBLIC_RPC_URL` and compare code hashes on both:
+
+```bash
+cast receipt "$TX_HASH" --rpc-url "$PUBLIC_RPC_URL" --json
+cast codehash "$AUCTION" --rpc-url "$RPC_URL"
+cast codehash "$AUCTION" --rpc-url "$PUBLIC_RPC_URL"
+```
+
+The `AuctionCreated` log (`address`, `topics`, `data`) and the code hashes must match exactly. Any difference: stop, and tell the user not to use that RPC.
 
 Pass the log to `cca-bid-tools__verify_auction_created` with `auction`, `emitter` (the log's `address`), `topics` and `data` exactly as returned. It fails unless the log came from an official factory and names this auction. Its result gives the factory version, token, total supply and every `AuctionParameters` field.
 
@@ -262,7 +273,7 @@ Find the user's bids:
 - **Logs**, where an RPC serves them (see the Route C table; Unichain's official RPC allows 1,000 blocks per query). The empty string matches any bid id:
 
 ```bash
-cast logs --from-block "$FROM" --to-block "$TO" --address "$AUCTION" \
+cast logs --from-block "$FROM_BLOCK" --to-block "$TO_BLOCK" --address "$AUCTION" \
   "BidSubmitted(uint256 indexed,address indexed,uint256,uint128)" "" "$OWNER" \
   --rpc-url "$LOG_RPC_URL" --json
 ```
@@ -328,9 +339,19 @@ cast call "$AUCTION" "checkpoint()((uint256,uint256,uint256,uint24,uint64,uint64
 
 If the auction has ended and `lastCheckpointedBlock` is not the end block, **do not trust `isGraduated()`**: graduation is settled at the final checkpoint, and on mainnet auctions have read "not graduated" until then and graduated at it. A refund planned from the stale value reverts with `CannotExitBid`. Get the final state on a local fork, where nothing reaches the chain:
 
+**Start the fork safely.** First check that nothing already listens on the port; `cast client` must fail with a connection error. If anything answers, stop and tell the user: a leftover fork or another service is on the port, and writes must never reach it.
+
 ```bash
-anvil --fork-url "$RPC_URL" --port 8545 --auto-impersonate --silent &
-FORK=http://127.0.0.1:8545
+FORK=http://127.0.0.1:28545
+cast client --rpc-url "$FORK"
+anvil --fork-url "$RPC_URL" --port 28545 --auto-impersonate --silent &
+```
+
+Then, before **every** `cast send` or `cast rpc` to the fork, confirm it is the fork: `cast client` must print a version starting with `anvil/`, and `cast chain-id` must equal Step 2's chain id. Retry for up to 30 seconds while anvil starts. If either check fails, stop.
+
+```bash
+cast client --rpc-url "$FORK"
+cast chain-id --rpc-url "$FORK"
 PLACEHOLDER=0x000000000000000000000000000000000000dEaD
 cast rpc anvil_setBalance "$PLACEHOLDER" 0x56BC75E2D63100000 --rpc-url "$FORK"
 cast send "$AUCTION" "checkpoint()" --from "$PLACEHOLDER" --unlocked --rpc-url "$FORK"
@@ -338,7 +359,7 @@ cast call "$AUCTION" "isGraduated()(bool)" --rpc-url "$FORK"
 cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url "$FORK"
 ```
 
-Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
+Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork (`pkill -f "anvil --fork-url .* --port 28545"`, or ask the user to) and confirm `cast client --rpc-url "$FORK"` fails again. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
 
 Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
 

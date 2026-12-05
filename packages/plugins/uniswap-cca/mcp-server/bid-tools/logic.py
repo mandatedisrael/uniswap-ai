@@ -405,3 +405,174 @@ def describe_duration(seconds: int) -> str:
     if not parts:
         return f"{secs}s"
     return " ".join(parts[:2])
+
+
+# --- Auction vetting -------------------------------------------------------------
+#
+# The CCA documentation ("Bidder responsibilities") says an auction can be
+# configured with an excessive floor price, extreme start and end blocks, a
+# malicious token, or an unrealistic graduation threshold, and that it is the
+# bidder's job to check. These rules turn auction parameters into a report.
+
+PASS, INFO, WARN, FAIL = "pass", "info", "warn", "fail"
+_SEVERITY = {PASS: 0, INFO: 0, WARN: 1, FAIL: 2}
+
+# Thresholds. The final-block share and minimum decimals match the deployer
+# skill's validation rules; one basis point of tick spacing matches the CCA
+# integration guidelines.
+MIN_FINAL_BLOCK_SHARE = Fraction(1, 10)
+RECOMMENDED_FINAL_BLOCK_SHARE = Fraction(3, 10)
+MIN_TOKEN_DECIMALS = 6
+MIN_TICK_SPACING_BPS = Fraction(1, 10_000)
+LONG_CLAIM_DELAY_SECONDS = 7 * 86400
+ZERO_ADDRESS = "0x" + "0" * 40
+
+
+def vet_auction(params: dict) -> dict:
+    """
+    Vet a CCA auction before bidding.
+
+    `params` keys (integers unless stated):
+      chain_id, factory_version (str or None: None means provenance not proven),
+      current_block, start_block, end_block, claim_block,
+      floor_price_q96, tick_spacing_q96, total_supply, required_currency_raised,
+      token_decimals, currency_decimals, auction_steps_data (hex str),
+      validation_hook (address str),
+      optional: seconds_per_block (Fraction/int), currency_raised,
+      reference_price (decimal str, currency per token, from a source the user trusts),
+      token_flags (list of str: 'fee_on_transfer', 'no_code', 'unverified').
+
+    Returns {"verdict", "checks": [{"id", "status", "message"}], "facts"}.
+    The verdict is the worst status: 'fail' means do not bid.
+    """
+    checks = []
+
+    def add(check_id, status, message):
+        checks.append({"id": check_id, "status": status, "message": message})
+
+    chain_id = params.get("chain_id")
+    token_decimals = params.get("token_decimals")
+    currency_decimals = params.get("currency_decimals")
+    floor = params.get("floor_price_q96")
+    spacing = params.get("tick_spacing_q96")
+    supply = params.get("total_supply")
+    required = params.get("required_currency_raised")
+    current, start, end, claim = (params.get(k) for k in ("current_block", "start_block", "end_block", "claim_block"))
+    for name in ["token_decimals", "currency_decimals", "floor_price_q96", "tick_spacing_q96", "total_supply",
+                 "required_currency_raised", "current_block", "start_block", "end_block", "claim_block"]:
+        _check_uint(name, params.get(name))
+    _check_decimals("token_decimals", token_decimals)
+    _check_decimals("currency_decimals", currency_decimals)
+    seconds_per_block = block_time_for(chain_id, params.get("seconds_per_block"))
+    facts = {"chain": CHAINS[chain_id]["name"], "seconds_per_block": format_decimal(Fraction(seconds_per_block), 4)}
+
+    # 1. Provenance: only auctions created by an official factory.
+    version = params.get("factory_version")
+    if version not in FACTORIES.values():
+        add("provenance", FAIL, "Not proven to be created by an official CCA factory. Do not bid.")
+    else:
+        add("provenance", PASS, f"Created by the official {version} factory.")
+        facts["factory_version"] = version
+
+    # 2. Token behaviour reported by the caller's on-chain checks.
+    flags = set(params.get("token_flags") or [])
+    if "no_code" in flags:
+        add("token", FAIL, "The token address has no contract code.")
+    if "fee_on_transfer" in flags:
+        add("token", FAIL, "The token takes a fee on transfer, which the CCA does not support.")
+    if "unverified" in flags:
+        add("token_source", WARN, "The token's source code is not verified on a block explorer.")
+    if token_decimals < MIN_TOKEN_DECIMALS:
+        add("token_decimals", WARN, f"The token has {token_decimals} decimals; the CCA documents limitations below {MIN_TOKEN_DECIMALS}.")
+
+    # 3. Timing.
+    if not (start < end <= claim):
+        add("timing", FAIL, "Block range is invalid (needs start < end <= claim).")
+    else:
+        if current >= end:
+            add("timing", FAIL, "The auction has ended; bids are no longer accepted.")
+        elif current < start:
+            wait = blocks_to_seconds(start - current, seconds_per_block)
+            add("timing", INFO, f"Not started yet; starts in about {describe_duration(wait)}.")
+        else:
+            left = blocks_to_seconds(end - current, seconds_per_block)
+            add("timing", PASS, f"Live; ends in about {describe_duration(left)}.")
+        claim_delay = blocks_to_seconds(claim - end, seconds_per_block)
+        if claim_delay > LONG_CLAIM_DELAY_SECONDS:
+            add("claim_delay", WARN, f"Tokens cannot be claimed until about {describe_duration(claim_delay)} after the auction ends.")
+        facts["claim_delay"] = describe_duration(claim_delay)
+
+    # 4. Supply and price bounds.
+    if supply == 0 or supply > MAX_TOTAL_SUPPLY:
+        add("supply", FAIL, "Total supply is outside the contract's allowed range.")
+        max_price = None
+    else:
+        max_price = max_bid_price(supply)
+    if floor < MIN_FLOOR_PRICE or spacing < MIN_TICK_SPACING or floor % max(spacing, 1) != 0:
+        add("price_params", FAIL, "Floor price or tick spacing breaks the contract's rules; the data is wrong or not a CCA.")
+    else:
+        floor_human = q96_to_price(floor, token_decimals, currency_decimals)
+        facts["floor_price"] = format_decimal(floor_human)
+        if Fraction(spacing, floor) < MIN_TICK_SPACING_BPS:
+            add("tick_spacing", WARN, "Tick spacing is under 1 basis point of the floor price: bids cost more gas and the auction risks running out of gas to finish.")
+        reference = params.get("reference_price")
+        if reference is not None:
+            ref = _parse_price(reference)
+            if floor_human > ref:
+                add("floor_price", WARN, f"Floor price {format_decimal(floor_human)} is above your reference price {format_decimal(ref)}.")
+            else:
+                add("floor_price", PASS, "Floor price is at or below your reference price.")
+        else:
+            add("floor_price", INFO, f"Floor price is {format_decimal(floor_human)} per token. Compare it with a price you trust.")
+        if max_price is not None and floor + spacing > max_price:
+            add("price_params", FAIL, "No valid bid price exists above the floor.")
+
+    # 5. Graduation: no bid can be exited until the auction graduates.
+    if supply and floor >= MIN_FLOOR_PRICE:
+        raise_at_floor = supply * floor // Q96
+        if required == 0:
+            add("graduation", INFO, "No minimum raise: the auction graduates with any amount.")
+        elif required > raise_at_floor:
+            # Round up: a clearing price below this cannot graduate.
+            needed_q96 = -(-required * Q96 // supply)
+            needed = format_decimal(q96_to_price(needed_q96, token_decimals, currency_decimals))
+            add("graduation", WARN, "Graduation needs more than selling the whole supply at the floor price; "
+                f"it only graduates if the price clears at about {needed} or higher. "
+                "If it does not graduate, bids are refunded but funds stay locked until the auction ends.")
+        else:
+            add("graduation", PASS, "Graduation is reachable at or near the floor price.")
+        raised = params.get("currency_raised")
+        if raised is not None and required:
+            _check_uint("currency_raised", raised)
+            facts["graduation_progress"] = format_decimal(Fraction(raised * 100, required), 4) + "%"
+
+    # 6. Supply schedule.
+    try:
+        steps = decode_steps(params.get("auction_steps_data"))
+        schedule = analyze_schedule(steps, start, end)
+    except (TypeError, ValueError) as exc:
+        add("schedule", FAIL, f"Supply schedule could not be decoded: {exc}")
+    else:
+        if schedule["problems"]:
+            add("schedule", FAIL, "Supply schedule breaks contract rules: " + "; ".join(schedule["problems"]))
+        share = schedule["final_block_share"]
+        facts["final_block_share"] = format_decimal(share * 100, 4) + "%"
+        if share < MIN_FINAL_BLOCK_SHARE:
+            add("final_block", WARN, f"Only {facts['final_block_share']} of supply sells in the final block, so the final price is easier to manipulate.")
+        elif share < RECOMMENDED_FINAL_BLOCK_SHARE:
+            add("final_block", INFO, f"{facts['final_block_share']} of supply sells in the final block (about 30% is typical).")
+        else:
+            add("final_block", PASS, f"{facts['final_block_share']} of supply sells in the final block.")
+
+    # 7. Validation hook: may reject the bidder or require hook data.
+    hook = params.get("validation_hook") or ZERO_ADDRESS
+    if not is_address(hook):
+        add("validation_hook", FAIL, "Validation hook address is malformed.")
+    elif hook.lower() != ZERO_ADDRESS:
+        add("validation_hook", WARN, f"Bids are checked by validation hook {hook}. It may reject your bid or require extra data; never try to bypass it.")
+    else:
+        add("validation_hook", PASS, "No validation hook.")
+
+    worst = max((_SEVERITY[c["status"]] for c in checks), default=0)
+    verdict = {0: PASS, 1: WARN, 2: FAIL}[worst]
+    return {"verdict": verdict, "checks": checks, "facts": facts}

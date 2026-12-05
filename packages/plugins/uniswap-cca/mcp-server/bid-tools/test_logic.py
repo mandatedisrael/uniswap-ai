@@ -35,6 +35,7 @@ from logic import (
     price_to_q96,
     q96_to_price,
     sanitize_untrusted_text,
+    vet_auction,
 )
 
 
@@ -272,6 +273,136 @@ def test_describe_duration():
     assert describe_duration(59) == "59s"
     assert describe_duration(2 * 86400 + 3 * 3600 + 5) == "2d 3h"
     assert describe_duration(45 * 60) == "45m"
+
+
+# --- Auction vetting -------------------------------------------------------------
+
+
+def healthy_auction(**overrides):
+    """A Base auction: 1B 18-decimal tokens for USDC, floor 0.01, 30% final block."""
+    floor = price_to_q96("0.01", 18, 6)
+    spacing = floor // 100  # 1% of floor
+    floor = floor - floor % spacing
+    steps = [{"mps": 100, "blockDelta": 70_000}, {"mps": 3_000_000, "blockDelta": 1}]
+    params = {
+        "chain_id": 8453,
+        "factory_version": "v2.1.0",
+        "current_block": 1_000,
+        "start_block": 500,
+        "end_block": 70_501,
+        "claim_block": 70_501,
+        "floor_price_q96": floor,
+        "tick_spacing_q96": spacing,
+        "total_supply": 10**27,
+        "required_currency_raised": 1_000_000 * 10**6,  # 1M USDC, below 10M at floor
+        "token_decimals": 18,
+        "currency_decimals": 6,
+        "auction_steps_data": encode(steps),
+        "validation_hook": "0x" + "0" * 40,
+    }
+    params.update(overrides)
+    return params
+
+
+def statuses(report):
+    return {c["id"]: c["status"] for c in report["checks"]}
+
+
+def test_vet_healthy_auction_passes():
+    report = vet_auction(healthy_auction())
+    assert report["verdict"] == "pass", report
+    s = statuses(report)
+    assert s["provenance"] == "pass" and s["timing"] == "pass" and s["final_block"] == "pass"
+    # Aligning the floor down to the tick spacing leaves it just under 0.01; the
+    # formatter rounds toward zero rather than overstating the price.
+    assert report["facts"]["floor_price"] == "0.0099999999"
+    assert report["facts"]["final_block_share"] == "30%"
+
+
+def test_vet_unproven_provenance_fails():
+    for version in [None, "v9.9.9"]:
+        report = vet_auction(healthy_auction(factory_version=version))
+        assert report["verdict"] == "fail" and statuses(report)["provenance"] == "fail"
+
+
+def test_vet_ended_auction_fails():
+    report = vet_auction(healthy_auction(current_block=70_501))
+    assert statuses(report)["timing"] == "fail"
+
+
+def test_vet_not_started_is_info():
+    report = vet_auction(healthy_auction(current_block=100))
+    assert statuses(report)["timing"] == "info"
+    assert "starts in" in next(c["message"] for c in report["checks"] if c["id"] == "timing")
+
+
+def test_vet_long_claim_delay_warns():
+    # 30 days of 0.2s Base blocks after the end
+    report = vet_auction(healthy_auction(claim_block=70_501 + 30 * 86400 * 5))
+    assert statuses(report)["claim_delay"] == "warn"
+
+
+def test_vet_thin_final_block_warns():
+    steps = [{"mps": 142, "blockDelta": 70_000}, {"mps": 60_000, "blockDelta": 1}]
+    report = vet_auction(healthy_auction(auction_steps_data=encode(steps)))
+    assert statuses(report)["final_block"] == "warn"
+
+
+def test_vet_broken_schedule_fails():
+    steps = [{"mps": 100, "blockDelta": 70_000}]
+    report = vet_auction(healthy_auction(auction_steps_data=encode(steps)))
+    assert statuses(report)["schedule"] == "fail"
+    report = vet_auction(healthy_auction(auction_steps_data="0xdeadbeef"))
+    assert statuses(report)["schedule"] == "fail"
+
+
+def test_vet_tight_tick_spacing_warns():
+    floor = healthy_auction()["floor_price_q96"]
+    spacing = floor // 1_000_000
+    report = vet_auction(healthy_auction(tick_spacing_q96=spacing, floor_price_q96=floor - floor % spacing))
+    assert statuses(report)["tick_spacing"] == "warn"
+
+
+def test_vet_unreachable_graduation_warns():
+    report = vet_auction(healthy_auction(required_currency_raised=50_000_000 * 10**6))
+    assert statuses(report)["graduation"] == "warn"
+    assert "0.05" in next(c["message"] for c in report["checks"] if c["id"] == "graduation")
+
+
+def test_vet_graduation_progress():
+    report = vet_auction(healthy_auction(currency_raised=250_000 * 10**6))
+    assert report["facts"]["graduation_progress"] == "25%"
+
+
+def test_vet_reference_price():
+    assert statuses(vet_auction(healthy_auction(reference_price="0.005")))["floor_price"] == "warn"
+    assert statuses(vet_auction(healthy_auction(reference_price="0.02")))["floor_price"] == "pass"
+
+
+def test_vet_token_flags_and_decimals():
+    s = statuses(vet_auction(healthy_auction(token_flags=["fee_on_transfer"])))
+    assert s["token"] == "fail"
+    s = statuses(vet_auction(healthy_auction(token_flags=["unverified"])))
+    assert s["token_source"] == "warn"
+    floor = price_to_q96("0.01", 2, 6)
+    s = statuses(vet_auction(healthy_auction(token_decimals=2, floor_price_q96=floor - floor % 2, tick_spacing_q96=2)))
+    assert s["token_decimals"] == "warn"
+
+
+def test_vet_validation_hook():
+    hook = "0x1111111111111111111111111111111111111111"
+    assert statuses(vet_auction(healthy_auction(validation_hook=hook)))["validation_hook"] == "warn"
+    assert statuses(vet_auction(healthy_auction(validation_hook="0x11;id")))["validation_hook"] == "fail"
+
+
+def test_vet_bad_price_params_fail():
+    report = vet_auction(healthy_auction(floor_price_q96=123, tick_spacing_q96=2))
+    assert statuses(report)["price_params"] == "fail"
+
+
+def test_vet_rejects_unsupported_chain_and_bad_types():
+    expect_error(ValueError, vet_auction, healthy_auction(chain_id=56))
+    expect_error(ValueError, vet_auction, healthy_auction(start_block="500"))
 
 
 def main():

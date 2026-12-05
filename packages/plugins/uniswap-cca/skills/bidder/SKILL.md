@@ -3,6 +3,12 @@ name: bidder
 description: Vet, bid in, monitor, exit and claim from a Uniswap CCA (Continuous Clearing Auction) as a bidder, with unsigned transactions the user signs. Use when the user says "bid in a CCA", "is this auction safe", "check this token auction", "vet auction", "monitor my bid", "exit my bid", "claim my tokens", "find my bids", "recover my CCA funds", "CCA clearing price", or pastes a CCA auction address.
 allowed-tools: Read, Bash(cast:*), Bash(curl:*), Bash(anvil:*), AskUserQuestion, cca-bid-tools__verify_auction_created, cca-bid-tools__vet_auction, cca-bid-tools__plan_bid_price, cca-bid-tools__convert_price, cca-bid-tools__decode_supply_schedule, cca-bid-tools__explain_revert, cca-bid-tools__decode_token_text, cca-bid-tools__build_bid, cca-bid-tools__plan_exit, cca-bid-tools__build_claim_batch, cca-bid-tools__build_bid_scan, cca-bid-tools__decode_bid_scan, cca-bid-tools__plan_rescue
 model: opus
+hooks:
+  PreToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: 'python3 "${CLAUDE_PLUGIN_ROOT}/skills/bidder/scripts/guard_cast.py"'
 license: MIT
 metadata:
   author: uniswap
@@ -14,6 +20,8 @@ metadata:
 Vet a Continuous Clearing Auction before bidding, plan a valid bid price, build and simulate the bid, monitor it, and exit and claim when the time comes. This skill is for the bidder's side; `configurator` and `deployer` cover the creator's side.
 
 The skill **never signs or sends** a transaction, never asks for a private key, and never runs `cast send` against a real network. It reads chain data, builds unsigned transactions, simulates them, and hands them to the user, who signs with their own wallet. The only `cast send` it runs targets a local `anvil` fork with an unlocked placeholder sender, to see what a call would change; nothing it does there reaches the chain.
+
+In Claude Code, a `PreToolUse` hook enforces this while the skill is active (`scripts/guard_cast.py`): it blocks `cast send`, `mktx`, `rpc` and `publish` unless the command targets the fork literally, `cast send` without `--unlocked`, signing `cast wallet` commands, and every wallet or key flag. Other agents follow the same rules from this text.
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 
@@ -56,7 +64,7 @@ Every value that reaches a shell command MUST be validated first, then double-qu
 - **Transaction hash** (`$TX_HASH`): exactly `0x` followed by 64 hex characters.
 - **Public RPC URLs**: `$PUBLIC_RPC_URL` is the chain's RPC from the Supported Networks table; `$LOG_RPC_URL` is one from the Route C table or `$RPC_URL`.
 - **RPC URL** (`$RPC_URL`): must start with `https://`, contain no whitespace, no `@`, and none of the characters below. A URL that needs an API key is exported into the environment by the user out of band and referenced only as `$RPC_URL`; never paste a key into command text.
-- **Fixed values**: `$FORK` is always `http://127.0.0.1:28545`, a local `anvil` fork started by this skill (an unusual port, so it is not a node the user already runs). `$PLACEHOLDER` is always `0x000000000000000000000000000000000000dEaD`. `$BLOCKSCOUT_HOST` is one of the hosts in the Step 3 table.
+- **Fixed values**: the fork is always `http://127.0.0.1:28545`, a local `anvil` fork started by this skill (an unusual port, so it is not a node the user already runs). Write that URL literally in every fork command, never through a variable: the skill's guard checks the command text before the shell expands it. `$PLACEHOLDER` is always `0x000000000000000000000000000000000000dEaD`. `$BLOCKSCOUT_HOST` is one of the hosts in the Step 3 table.
 - **REJECT** any value containing `;`, `|`, `&`, `$`, `` ` ``, `(`, `)`, `>`, `<`, `\`, `'`, `"`, spaces, tabs or newlines. Abort and name the value and character that failed. Do not strip characters and continue.
 - Always write `"$AUCTION"`, never `$AUCTION`, in every command.
 
@@ -342,24 +350,23 @@ If the auction has ended and `lastCheckpointedBlock` is not the end block, **do 
 **Start the fork safely.** First check that nothing already listens on the port; `cast client` must fail with a connection error. If anything answers, stop and tell the user: a leftover fork or another service is on the port, and writes must never reach it.
 
 ```bash
-FORK=http://127.0.0.1:28545
-cast client --rpc-url "$FORK"
+cast client --rpc-url http://127.0.0.1:28545
 anvil --fork-url "$RPC_URL" --port 28545 --auto-impersonate --silent &
 ```
 
 Then, before **every** `cast send` or `cast rpc` to the fork, confirm it is the fork: `cast client` must print a version starting with `anvil/`, and `cast chain-id` must equal Step 2's chain id. Retry for up to 30 seconds while anvil starts. If either check fails, stop.
 
 ```bash
-cast client --rpc-url "$FORK"
-cast chain-id --rpc-url "$FORK"
+cast client --rpc-url http://127.0.0.1:28545
+cast chain-id --rpc-url http://127.0.0.1:28545
 PLACEHOLDER=0x000000000000000000000000000000000000dEaD
-cast rpc anvil_setBalance "$PLACEHOLDER" 0x56BC75E2D63100000 --rpc-url "$FORK"
-cast send "$AUCTION" "checkpoint()" --from "$PLACEHOLDER" --unlocked --rpc-url "$FORK"
-cast call "$AUCTION" "isGraduated()(bool)" --rpc-url "$FORK"
-cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url "$FORK"
+cast rpc anvil_setBalance "$PLACEHOLDER" 0x56BC75E2D63100000 --rpc-url http://127.0.0.1:28545
+cast send "$AUCTION" "checkpoint()" --from "$PLACEHOLDER" --unlocked --rpc-url http://127.0.0.1:28545
+cast call "$AUCTION" "isGraduated()(bool)" --rpc-url http://127.0.0.1:28545
+cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url http://127.0.0.1:28545
 ```
 
-Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork (`pkill -f "anvil --fork-url .* --port 28545"`, or ask the user to) and confirm `cast client --rpc-url "$FORK"` fails again. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
+Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork (`pkill -f "anvil --fork-url .* --port 28545"`, or ask the user to) and confirm `cast client --rpc-url http://127.0.0.1:28545` fails again. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
 
 Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
 
@@ -404,7 +411,13 @@ Pass each result to `cca-bid-tools__decode_bid_scan` with `owner` set. An auctio
 | `wait`             | Nothing to send yet; `plans` and `note` say until when                     |
 | `done`             | Every bid is exited and claimed                                            |
 
-**Preview the exact amounts.** Before handing anything over, run the steps on a local fork, as in Step 11, from the placeholder sender (exits and claims are permissionless), and read two things:
+**Preview the exact amounts.** Before handing anything over, run the steps on a local fork, as in Step 11, from the placeholder sender (exits and claims are permissionless), with the same fork checks before each step:
+
+```bash
+cast send "$TO" "$DATA" --from "$PLACEHOLDER" --unlocked --rpc-url http://127.0.0.1:28545 --json
+```
+
+Read two things:
 
 - **What the auction releases**, from the auction's own events in each receipt (`cast send ... --json`): `BidExited(uint256 indexed,address indexed,uint256,uint256)` carries the currency refunded as its second data word, and `TokensClaimed(uint256 indexed,address indexed,uint256)` the tokens released.
 - **What the owner receives**: the owner's balances before and after, `eth_getBalance` for a native currency or `balanceOf(owner)` on the currency, and `balanceOf(owner)` on the token.

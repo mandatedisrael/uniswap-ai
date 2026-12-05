@@ -95,9 +95,11 @@ Block times are measured, not assumed: Base produces a block every 0.2 seconds a
 ## Safety
 
 - Every address, number, hash, and RPC URL is validated, then double-quoted, before it reaches a command.
-- Token names, symbols, and revert text are untrusted: shown only as inline code, never used in commands.
+- Token names, symbols, revert text, token source code, and explorer responses are untrusted. Names and symbols are read as raw hex and sanitized by `decode_token_text` before display.
+- Provenance and configuration come only from the `AuctionCreated` log, which `vet_auction` decodes itself. An RPC the user supplies is cross-checked against a public one (same receipt, same code hash).
+- Bid amounts are confirmed in human units, and every bid is checked against the sender's balance.
 - A validation hook can reject any bid; the skill never suggests a way around one.
-- The only transactions the skill sends go to a local `anvil` fork, from a placeholder address, to preview results. Nothing there reaches a real chain.
+- The only transactions the skill sends go to a local `anvil` fork on port 28545, from a placeholder address, to preview results. Nothing there reaches a real chain. In Claude Code, a `PreToolUse` hook enforces this while the skill is active: any other `cast send`, `mktx`, `rpc` or `publish`, and any wallet or key flag, is blocked.
 - A passing verdict means the auction is configured soundly, not that the token is worth buying. Before its first report, the skill shows an educational-use notice and points to the repo root `DISCLAIMER.md`.
 
 ## Related Resources

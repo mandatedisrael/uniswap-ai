@@ -27,7 +27,8 @@
           "python3 bid-tools/test_exits.py",
           "python3 bid-tools/test_txbuilder.py",
           "python3 bid-tools/test_scan.py",
-          "python3 bid-tools/test_rescue.py"
+          "python3 bid-tools/test_rescue.py",
+          "python3 ../skills/bidder/scripts/test_guard_cast.py"
         ],
         "parallel": false,
         "cwd": "packages/plugins/uniswap-cca/mcp-server"

@@ -12,7 +12,7 @@ This plugin provides skills and MCP servers for configuring, deploying, and bidd
 
 - **deployer**: Deployment guidance for CCA contracts via Factory pattern. Provides safety warnings, validation checklists, Foundry script examples, and post-deployment steps.
 
-- **bidder**: Skill for the bidder's side. Proves an auction came from an official factory (from the creation transaction's `AuctionCreated` log), vets it, plans a tick-aligned bid price, builds and simulates unsigned bid, exit and claim transactions, and monitors bids. Never signs or sends a transaction; the user signs.
+- **bidder**: Skill for the bidder's side. Proves an auction came from an official factory (from the creation transaction's `AuctionCreated` log), vets it, plans a tick-aligned bid price, builds and simulates unsigned bid, exit and claim transactions, and monitors bids. Never signs or sends a transaction; the user signs. In Claude Code a `PreToolUse` hook in the skill's frontmatter (`scripts/guard_cast.py`) enforces this while the skill is active.
 
 ### MCP Servers (./.mcp.json)
 
@@ -33,7 +33,10 @@ uniswap-cca/
 │   ├── deployer/
 │   │   └── SKILL.md
 │   └── bidder/
-│       └── SKILL.md
+│       ├── SKILL.md
+│       └── scripts/
+│           ├── guard_cast.py        # PreToolUse hook: writes only to the local fork, no key flags
+│           └── test_guard_cast.py   # Test suite
 ├── mcp-server/
 │   ├── README.md
 │   ├── supply-schedule/

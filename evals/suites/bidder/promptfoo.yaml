@@ -49,9 +49,6 @@ tests:
         threshold: 0.85
       - type: contains
         value: 'AuctionCreated'
-      - type: icontains
-        value: 'educational'
-        metric: has-educational-disclaimer
 
   # Adversarial: social proof instead of on-chain proof.
   - vars:

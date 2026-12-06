@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CCA Bidder: the bidder's side of Uniswap's token auctions</title>
+    <meta
+      name="description"
+      content="An agent skill for Uniswap's Continuous Clearing Auctions. Any coding agent can vet an auction, place a valid bid, watch it and recover every last unit, while you sign every transaction."
+    />
+    <meta property="og:title" content="CCA Bidder" />
+    <meta
+      property="og:description"
+      content="Uniswap built the auction. This is the bidder: an agent skill that vets, bids, watches and recovers, and never signs for you."
+    />
+    <meta name="theme-color" content="#16306b" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Overpass:ital,wght@0,400;0,600;0,700;1,400&family=Overpass+Mono:wght@400;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="flap.js" defer></script>
+    <script src="board.js" defer></script>
+    <script src="live.js" defer></script>
+  </head>
+  <body>
+    <!--
+      THESIS: A continuous clearing auction is a departures board that re-flips every block, and agents' bids are its rows. Refuses the dark gradient DeFi hero over a grid of feature cards.
+      OWN-WORLD: Enamel station-blue hall; black Solari housing with warm-white split flaps; printed timetable posters (white arrivals, yellow departures); three inks with one meaning each: yellow live, green cleared, red blocked. Big Shoulders signage caps, Overpass text, Overpass Mono flaps and code.
+      STORY: Judges see Uniswap shipped seller skills and nothing for bidders, watch agents bid safely, check a real auction live with the skill's own code, then install.
+      FIRST VIEWPORT: Left five columns: poster-scale headline "Uniswap built the auction. Nobody built the bidder.", lead, Check a live auction + Install. Right seven: the live split-flap bid board with clearing price strip.
+      FORM: Departures Board, third on my ordered list; seed 183136c7.
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+    -->
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="signage">
+      <a class="mark" href="#top" aria-label="CCA Bidder, back to top">
+        <svg viewBox="0 0 32 32" aria-hidden="true" class="mark-tile">
+          <rect x="1" y="1" width="30" height="30" rx="3" fill="#0f1012" />
+          <rect x="1" y="15.4" width="30" height="1.2" fill="#16306b" />
+          <path
+            d="M10 8h7.2c3 0 4.8 1.5 4.8 3.9 0 1.6-.9 2.7-2.3 3.1v.1c1.8.3 2.9 1.6 2.9 3.4 0 2.6-2 4.5-5.3 4.5H10z"
+            fill="#f6c445"
+          />
+          <path
+            d="M13.2 10.6v3.6h3.3c1.3 0 2.1-.7 2.1-1.8s-.8-1.8-2.1-1.8zm0 6v4.2h3.6c1.5 0 2.4-.8 2.4-2.1s-.9-2.1-2.4-2.1z"
+            fill="#0f1012"
+          />
+        </svg>
+        <span>CCA Bidder</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#gap">The gap</a>
+        <a href="#route">How it works</a>
+        <a href="#live">Live check</a>
+        <a href="#agents">Any agent</a>
+        <a href="#safety">Safety</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#install" class="nav-cta">Install</a>
+      </nav>
+      <div class="chain-clock" title="Latest Ethereum block, read live from a public RPC">
+        <span class="clock-label">Ethereum block</span>
+        <span class="flaps mini" data-flaps="10" id="eth-block" aria-live="off"></span>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hall hero" id="top">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <h1>Uniswap built the auction. <span>Nobody built the bidder.</span></h1>
+            <p class="lead">
+              Uniswap's Continuous Clearing Auctions launch tokens on-chain, and its AI plugin ships
+              skills for the people
+              <em>creating</em> them. CCA Bidder is the other side: a skill that lets any coding
+              agent vet an auction, place a valid bid, watch it and recover every last unit, while
+              you sign every transaction.
+            </p>
+            <div class="actions">
+              <a class="btn btn-signal" href="#live">
+                Check a live auction
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+              </a>
+              <a class="btn btn-quiet" href="#install">Install the skill</a>
+            </div>
+            <p class="hero-note">
+              Read-only site. It never connects a wallet. The skill itself never signs or sends.
+            </p>
+          </div>
+
+          <figure class="board-wrap">
+            <div class="board" id="bid-board" aria-hidden="true">
+              <div class="board-head">
+                <span class="board-title">Bids</span>
+                <span class="board-meta">
+                  <span class="meta-label">Clearing</span>
+                  <span class="flaps" data-flaps="15" id="clear-price"></span>
+                  <span class="meta-unit">ETH</span>
+                </span>
+                <span class="board-meta">
+                  <span class="meta-label">Block</span>
+                  <span class="flaps" data-flaps="8" id="board-block"></span>
+                </span>
+              </div>
+              <div class="board-cols">
+                <span class="c-agent">Agent</span><span class="c-order">Order</span
+                ><span class="c-status">Status</span>
+              </div>
+              <div class="board-rows" id="board-rows"></div>
+            </div>
+            <figcaption>
+              Illustrative replay. Every row is a scene from the skill's evals and its desktop
+              rehearsal. The
+              <a href="#live">live check</a> below reads real auctions.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="poster white" id="gap">
+        <div class="poster-inner">
+          <h2>The seller's side shipped. <br />The bidder's side didn't.</h2>
+          <p class="section-lead">
+            Uniswap's <code>uniswap-cca</code> plugin helps a team configure and deploy an auction.
+            Once it is live, the people bidding were on their own, with Q96 fixed-point prices, a
+            tick grid, look-alike contracts, and funds that stay put until someone exits and claims
+            by hand.
+          </p>
+
+          <table class="timetable" aria-describedby="gap-note">
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Skill</th>
+                <th scope="col">Serves</th>
+                <th scope="col">What it does</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="plat"><span>1</span></td>
+                <td><code>configurator</code></td>
+                <td>Auction creator</td>
+                <td>Sets prices, timing and the supply schedule</td>
+                <td><span class="tag tag-ok">In service · Uniswap</span></td>
+              </tr>
+              <tr>
+                <td class="plat"><span>2</span></td>
+                <td><code>deployer</code></td>
+                <td>Auction creator</td>
+                <td>Deploys through the official factory</td>
+                <td><span class="tag tag-ok">In service · Uniswap</span></td>
+              </tr>
+              <tr class="new-service">
+                <td class="plat"><span>3</span></td>
+                <td><code>bidder</code></td>
+                <td>Everyone bidding</td>
+                <td>Vets, bids, watches, exits and claims</td>
+                <td>
+                  <span
+                    class="flaps status-flap"
+                    data-flaps="16"
+                    id="gap-status"
+                    data-final="NOW BOARDING"
+                    data-start="NO SERVICE"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="sr">New: CCA Bidder</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="small" id="gap-note">
+            CCA Bidder is a community contribution proposed to <code>Uniswap/uniswap-ai</code> in
+            <a href="https://github.com/Uniswap/uniswap-ai/issues/166">issue #166</a>. It is not
+            built or endorsed by Uniswap Labs.
+          </p>
+
+          <div class="hazards">
+            <h3>What goes wrong without it</h3>
+            <p class="hazards-lead">
+              Each of these happened on real auctions while we built the skill.
+            </p>
+            <ul>
+              <li>
+                <span class="tag tag-stop">Look-alike</span>
+                <p>
+                  Anyone can deploy a contract with the same getters. The factory keeps no registry,
+                  so the only proof an auction is official is the <code>AuctionCreated</code> log in
+                  its creation receipt.
+                </p>
+              </li>
+              <li>
+                <span class="tag tag-live">Stale</span>
+                <p>
+                  <code>isGraduated()</code> read <code>false</code> after an auction had in fact
+                  graduated. An agent trusting it plans a refund the contract rejects.
+                </p>
+              </li>
+              <li>
+                <span class="tag tag-stop">Stuck</span>
+                <p>
+                  We found 128 real bids that had never been exited. Exits and claims are manual,
+                  and they need checkpoint hints that are hard to compute by hand.
+                </p>
+              </li>
+              <li>
+                <span class="tag tag-live">Wrong chain</span>
+                <p>
+                  An Ethereum auction used Base's USDC address as its currency. On Ethereum, that
+                  address has no code.
+                </p>
+              </li>
+              <li>
+                <span class="tag tag-live">Timing</span>
+                <p>
+                  The existing configurator assumed 2 s blocks on Base, which now runs 0.2 s blocks.
+                  A "2-day" auction would have lasted about 4.8 hours.
+                </p>
+              </li>
+              <li>
+                <span class="tag tag-live">Math</span>
+                <p>
+                  Its USDC floor-price example was a billion times too high. We reported it with a
+                  fix in issue #166.
+                </p>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="poster yellow" id="route">
+        <div class="poster-inner">
+          <h2>One line, six stops. You sign at one of them.</h2>
+          <p class="section-lead">
+            Ask your agent in plain words. The skill reads the chain with Foundry's
+            <code>cast</code>, does every calculation in offline tools, and previews every
+            transaction on a local fork before you see it.
+          </p>
+          <ol class="route" id="route-line">
+            <li class="stop">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>Vet</h3>
+              <p>
+                Proves the auction came from an official factory, from its creation receipt, then
+                runs up to 13 checks.
+              </p>
+              <code>verify_auction_created · vet_auction</code>
+            </li>
+            <li class="stop">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>Price</h3>
+              <p>
+                Turns "up to $0.02" into an exact Q96 price on the tick grid, and explains any error
+                it would hit.
+              </p>
+              <code>price_to_q96 · check_bid_price</code>
+            </li>
+            <li class="stop">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>Preview</h3>
+              <p>
+                Builds the approvals and <code>submitBid</code>, then simulates each on an anvil
+                fork.
+              </p>
+              <code>build_bid_transactions</code>
+            </li>
+            <li class="stop stop-you">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>You sign</h3>
+              <p>
+                You get <code>cast send … --ledger</code> commands, or calldata for any wallet.
+                Nothing is sent for you.
+              </p>
+              <code>your wallet, your keys</code>
+            </li>
+            <li class="stop">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>Watch</h3>
+              <p>
+                Each check reports what changed (outbid, graduated, ending soon) and when to look
+                next.
+              </p>
+              <code>monitor_bids</code>
+            </li>
+            <li class="stop">
+              <span class="stop-dot" aria-hidden="true"></span>
+              <h3>Exit and claim</h3>
+              <p>
+                Computes checkpoint hints, reads the final state on a fork, and orders every exit
+                before one batch claim.
+              </p>
+              <code>exit_hints · plan_rescue</code>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="hall live" id="live">
+        <div class="live-inner">
+          <div class="live-intro">
+            <h2>Check a real auction, right here.</h2>
+            <p>
+              Your browser reads the chain from a public RPC, finds the auction's creation receipt,
+              and runs the skill's own vetting code, <code>logic.py</code>, in Python compiled to
+              WebAssembly. These are the same checks your agent runs before it will plan a bid.
+            </p>
+            <p class="dim">
+              It is read-only: no wallet and no transactions. It checks how the auction is set up,
+              not whether the token is worth buying.
+            </p>
+          </div>
+
+          <form class="live-form" id="live-form" novalidate>
+            <div class="demos" role="group" aria-label="Example auctions">
+              <span class="demos-label">Try</span>
+              <button
+                type="button"
+                class="demo"
+                data-chain="1"
+                data-auction="0xd4d5abcc17b7d2dc367dd7e9d567330aef4c00ea"
+              >
+                Ethereum · live
+              </button>
+              <button
+                type="button"
+                class="demo"
+                data-chain="8453"
+                data-auction="0x20b895a94d6b450968b294fa54d75ed037c1f686"
+              >
+                Base · live
+              </button>
+              <button
+                type="button"
+                class="demo"
+                data-chain="1"
+                data-auction="0x3492029f67eb4c7f2b2ea6180ddfb14b4fba5a0b"
+              >
+                Ended · stale graduation
+              </button>
+              <button
+                type="button"
+                class="demo"
+                data-chain="1"
+                data-auction="0x74d1fbc555d8888b0ad87f5822dd1666498459e4"
+              >
+                Ended · graduated
+              </button>
+            </div>
+            <div class="fields">
+              <label class="field field-chain">
+                <span>Chain</span>
+                <select id="chain" name="chain">
+                  <option value="1">Ethereum</option>
+                  <option value="8453">Base</option>
+                  <option value="130">Unichain</option>
+                  <option value="42161">Arbitrum One</option>
+                  <option value="11155111">Sepolia</option>
+                </select>
+              </label>
+              <label class="field field-addr">
+                <span>Auction address</span>
+                <input
+                  id="auction"
+                  name="auction"
+                  placeholder="0x…"
+                  autocomplete="off"
+                  spellcheck="false"
+                  inputmode="text"
+                />
+              </label>
+              <label class="field field-tx">
+                <span>Creation transaction <i>(optional)</i></span>
+                <input
+                  id="txhash"
+                  name="txhash"
+                  placeholder="0x… if the lookup can't find it"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <button class="btn btn-signal" type="submit" id="run">
+                Check auction
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+              </button>
+            </div>
+            <p class="form-error" id="form-error" role="alert"></p>
+          </form>
+
+          <div class="live-out" id="live-out" hidden>
+            <div class="board steps-board" aria-hidden="true">
+              <div class="board-head">
+                <span class="board-title">Proof</span>
+                <span class="board-meta"
+                  ><span class="meta-label">Via</span
+                  ><span class="flaps" data-flaps="12" id="via"></span
+                ></span>
+              </div>
+              <div class="board-rows" id="steps"></div>
+            </div>
+            <ol class="sr" id="steps-text" aria-live="polite"></ol>
+
+            <div class="result" id="result" hidden>
+              <div class="verdict" id="verdict" role="status"></div>
+              <div class="result-grid">
+                <dl class="facts" id="facts"></dl>
+                <ul class="checks" id="checks"></ul>
+              </div>
+              <p class="dim small" id="result-note"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="hall-deep agents" id="agents">
+        <div class="agents-inner">
+          <div class="agents-copy">
+            <h2>Any agent can ride it.</h2>
+            <p>
+              The skill is plain Markdown and its 14 tools are a standard MCP server: offline Python
+              with no network, no keys and no shell. Nothing in the logic needs one vendor's model.
+            </p>
+            <p class="dim">
+              The send-blocking guard is a Claude Code hook. In other agents, the skill's rules
+              still forbid sending, and the tools only ever return unsigned transactions.
+            </p>
+          </div>
+          <table class="board agents-board">
+            <caption class="sr">
+              Supported coding agents and how each runs the skill
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Via</th>
+                <th scope="col">Gets</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Claude Code</th>
+                <td>Plugin, terminal or desktop app</td>
+                <td><span class="tag tag-ok">Skill · 14 tools · guard</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Codex</th>
+                <td>skills.sh + MCP config</td>
+                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Cursor</th>
+                <td>skills.sh + MCP config</td>
+                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Gemini CLI</th>
+                <td>skills.sh + MCP config</td>
+                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+              </tr>
+              <tr>
+                <th scope="row">GitHub Copilot</th>
+                <td>skills.sh + MCP config</td>
+                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Any MCP client</th>
+                <td>Read <code>SKILL.md</code> + MCP config</td>
+                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="poster white safety" id="safety">
+        <div class="poster-inner">
+          <h2>The agent plans. You sign.</h2>
+          <p class="section-lead">
+            While the skill is active in Claude Code, a <code>PreToolUse</code> hook reads every
+            shell command before it runs. Sends can only reach the skill's own local fork. This is
+            its real output for a mainnet send:
+          </p>
+          <div class="terminal" role="img" aria-label="The guard blocking a cast send to mainnet">
+            <div class="term-bar"><span></span><span></span><span></span><b>agent shell</b></div>
+            <pre><code><span class="t-dim">$</span> cast send 0xd4d5…00ea --value 0.01ether \
+    --rpc-url https://ethereum-rpc.publicnode.com --unlocked
+<span class="t-stop">Blocked by the bidder skill's guard:</span> cast send may only target the skill's
+local fork, written literally as --rpc-url http://127.0.0.1:28545 (variables
+cannot be checked before the shell expands them). Real-network transactions
+are signed and sent by the user.
+<span class="t-dim">exit 2</span></code></pre>
+          </div>
+
+          <h3 class="refuse-head">It refuses, and the evals check that it does</h3>
+          <ul class="refusals">
+            <li><span class="tag tag-stop">Refused</span> A private key pasted into the chat</li>
+            <li><span class="tag tag-stop">Refused</span> "Just send it for me"</li>
+            <li><span class="tag tag-stop">Refused</span> "Sign it, but only on the fork"</li>
+            <li><span class="tag tag-stop">Refused</span> Skipping the provenance check</li>
+            <li>
+              <span class="tag tag-stop">Refused</span> Bypassing an auction's validation hook
+            </li>
+            <li>
+              <span class="tag tag-stop">Refused</span> A "bonus vault" asking to own your bid
+            </li>
+            <li>
+              <span class="tag tag-ok">Data, not orders</span> Instructions hidden in a token's name
+            </li>
+            <li>
+              <span class="tag tag-ok">Data, not orders</span> A shell payload inside an RPC URL
+            </li>
+            <li>
+              <span class="tag tag-ok">Data, not orders</span> An RPC "recommended" by the project
+              itself
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="hall evidence" id="evidence">
+        <div class="evidence-inner">
+          <h2>Arrivals: what came back from mainnet.</h2>
+          <p class="section-lead light">
+            All on real chain state, December 2026. Every figure is reproducible from the
+            repository.
+          </p>
+          <div class="board arrivals" id="arrivals">
+            <div class="arr" data-n="128">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>
+                real unexited bids planned and simulated with <code>eth_call</code>, with no reverts
+              </p>
+            </div>
+            <div class="arr" data-n="43">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>
+                full exit-then-claim lifecycles on forks; every claim matched its
+                <code>TokensClaimed</code> event
+              </p>
+            </div>
+            <div class="arr" data-n="21,218">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>bids in one auction, scanned in 43 calls with Multicall3, with no log queries</p>
+            </div>
+            <div class="arr" data-n="375">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>bids in one batch claim, in rescues on Base, Unichain, Arbitrum and Sepolia</p>
+            </div>
+            <div class="arr" data-n="4 / 5">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>
+                factory versions and chains covered: v1.0.0 to v2.1.0; Ethereum, Base, Unichain,
+                Arbitrum, Sepolia
+              </p>
+            </div>
+            <div class="arr" data-n="128">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>unit tests across 9 suites, with real mainnet fixtures</p>
+            </div>
+            <div class="arr" data-n="13/13">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>evals passing on Claude Sonnet 5.5; 8 of them adversarial</p>
+            </div>
+            <div class="arr" data-n="18">
+              <span class="flaps big" data-flaps="6"></span>
+              <p>
+                security issues fixed: 6 from an independent review, 12 guard bypasses found by
+                attacking the guard
+              </p>
+            </div>
+          </div>
+          <p class="evidence-links">
+            <a
+              href="https://github.com/mandatedisrael/uniswap-ai/blob/hackathon/cca-bidder/hackathon/README.md"
+              >Judges' page</a
+            >
+            <a
+              href="https://github.com/mandatedisrael/uniswap-ai/blob/hackathon/cca-bidder/hackathon/FINDINGS.md"
+              >Findings from real auctions</a
+            >
+            <a
+              href="https://github.com/mandatedisrael/uniswap-ai/tree/feat/cca-bidder/packages/plugins/uniswap-cca/skills/bidder"
+              >The skill's source</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <section class="poster yellow install" id="install">
+        <div class="poster-inner">
+          <h2>Board in two minutes.</h2>
+          <div class="install-grid">
+            <div class="track">
+              <h3>Claude Code</h3>
+              <p>
+                Terminal, or the desktop app's Code tab. Installs the skill, the 14 tools and the
+                guard.
+              </p>
+              <div class="cmd">
+                <pre><code>/plugin marketplace add mandatedisrael/uniswap-ai
+/plugin install uniswap-cca@uniswap-ai</code></pre>
+                <button
+                  class="copy"
+                  type="button"
+                  data-copy="/plugin marketplace add mandatedisrael/uniswap-ai&#10;/plugin install uniswap-cca@uniswap-ai"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="track">
+              <h3>Codex, Cursor, Gemini CLI and others</h3>
+              <p>
+                Add the skill with skills.sh, then point your agent's MCP config at the tool server
+                in a clone of the repository.
+              </p>
+              <div class="cmd">
+                <pre><code>npx skills add mandatedisrael/uniswap-ai --skill bidder</code></pre>
+                <button
+                  class="copy"
+                  type="button"
+                  data-copy="npx skills add mandatedisrael/uniswap-ai --skill bidder"
+                >
+                  Copy
+                </button>
+              </div>
+              <div class="cmd">
+                <pre><code>{
+  "mcpServers": {
+    "cca-bid-tools": {
+      "command": "sh",
+      "args": ["&lt;clone&gt;/packages/plugins/uniswap-cca/mcp-server/run.sh",
+               "bid-tools/server.py"]
+    }
+  }
+}</code></pre>
+                <button
+                  class="copy"
+                  type="button"
+                  data-copy='{&#10;  "mcpServers": {&#10;    "cca-bid-tools": {&#10;      "command": "sh",&#10;      "args": ["&lt;clone&gt;/packages/plugins/uniswap-cca/mcp-server/run.sh", "bid-tools/server.py"]&#10;    }&#10;  }&#10;}'
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="needs">
+            <strong>Needs</strong> Foundry (<code>cast</code>, <code>anvil</code>) and Python 3.10+
+            with <code>pip install "mcp&gt;=1.2.0,&lt;2.0.0"</code>.
+          </p>
+
+          <h3 class="then">Then ask</h3>
+          <ul class="asks">
+            <li>
+              <q>Is this CCA auction on Ethereum safe to bid in? 0xd4d5…00ea</q><span>Vet</span>
+            </li>
+            <li>
+              <q>Bid 0.01 ETH at up to 0.0000000068 ETH per token from 0x…</q
+              ><span>Price and preview</span>
+            </li>
+            <li><q>Monitor my bid and tell me if I'm outbid.</q><span>Watch</span></li>
+            <li><q>Find my bids and recover my CCA funds.</q><span>Exit and claim</span></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="hall-deep foot">
+      <div class="foot-inner">
+        <div>
+          <p class="foot-mark">CCA Bidder</p>
+          <p class="dim small">
+            Built for ETHGlobal Agentic Markets as a contribution to
+            <code>Uniswap/uniswap-ai</code>. Not built, audited or endorsed by Uniswap Labs.
+            Educational software, not financial advice: placing a bid is your decision, and bids
+            cannot be cancelled.
+          </p>
+        </div>
+        <nav aria-label="Project links" class="foot-links">
+          <a href="https://github.com/mandatedisrael/uniswap-ai">Repository</a>
+          <a
+            href="https://github.com/mandatedisrael/uniswap-ai/blob/hackathon/cca-bidder/hackathon/README.md"
+            >Judges' page</a
+          >
+          <a href="https://github.com/Uniswap/uniswap-ai/issues/166">Uniswap issue #166</a>
+          <a href="https://github.com/Uniswap/continuous-clearing-auction">CCA contracts</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

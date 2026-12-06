@@ -20,18 +20,19 @@ The agent never signs or sends. It hands the user `cast send … --ledger` comma
 
 - **Skill** (`packages/plugins/uniswap-cca/skills/bidder/SKILL.md`): plain Markdown any agent can follow. It reads the chain with `cast`, validates every value before it reaches a shell, and treats token names, revert text, token source and explorer data as untrusted.
 - **MCP server** (`mcp-server/bid-tools/`, 14 tools): pure, offline Python, with no network, no keys and no shell. It handles provenance decoding, vetting, Q96 price and tick math, supply-schedule decoding, revert explanation, the unsigned transaction builder, exit hints, the bid scan and rescue planning and monitoring. Calldata is pinned against `cast calldata`.
-- **Guard** (`skills/bidder/scripts/guard_cast.py`): a `PreToolUse` hook declared in the skill's frontmatter. While the skill is active, it blocks `cast send`, `mktx`, `rpc` and `publish` unless they target the local fork literally, blocks any send without `--unlocked`, and blocks every wallet or key flag.
-- **Verification** (`mcp-server/bid-tools/verify/`): an opt-in check against real auctions on an `anvil` fork.
+- **Guard** (`skills/bidder/scripts/guard_cast.py`): a `PreToolUse` hook declared in the skill's frontmatter. While the skill is active, it blocks `cast send` and `rpc` unless they target the local fork literally, any send without `--unlocked`, every `mktx` and `publish`, every wallet or key flag, and cast written in any form it cannot follow. A disguised command also falls outside the skill's `Bash(cast:*)` permission, so Claude Code asks the user first.
+- **Verification** (`mcp-server/bid-tools/verify/`): an opt-in check against real auctions on an `anvil` fork, with modes for exits, rescue and placing bids.
 
 ## Evidence
 
 All on Ethereum mainnet state, December 2026:
 
 - 128 real unexited bids planned and simulated with `eth_call`, with no reverts. 43 full exit-then-claim lifecycles ran on forks, and every claimed amount matched the `TokensClaimed` event.
+- Real bids placed on forks of three live auctions (Base USDC, Base ETH, Ethereum ETH), through every Permit2 path, then outbid and caught by `monitor_bids`. Each stored bid was read back and matched.
 - 21,218 bids in one auction scanned in 43 calls.
-- 126 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
+- 127 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
 - 12 eval cases, 7 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
-- An independent security review found 4 medium and 2 low issues. All six were fixed, and the guard was verified end to end in Claude Code 2.1.337.
+- An independent security review found 4 medium and 2 low issues. All six were fixed, and the guard was verified end to end in Claude Code 2.1.337. A second review attacked the guard itself and found 12 commands that got past it; all are now blocked and kept as regression tests.
 
 What building this turned up about real auctions is in [FINDINGS.md](./FINDINGS.md).
 

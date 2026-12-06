@@ -13,6 +13,7 @@ This server provides a tool to generate supply schedules for CCA auctions using 
 - **Large final block**: ~30% of tokens reserved for final block (configurable 20-40%)
 - **Normalized curve**: Based on C(t) = t^α where α ≈ 1.2 (moderately convex)
 - **Exact accuracy**: Always sums to exactly 10,000,000 MPS
+- **Precise on fast chains**: Every step within 0.1 percentage points of its share and the final block within 0.5 of `final_block_pct`, even for 30-day auctions on Base
 
 ## Algorithm
 
@@ -62,6 +63,7 @@ Round block boundaries to round numbers (e.g., nearest 100):
 - Improves readability in deployment scripts
 - Preserves overall distribution
 - Example: 10894 → 10900, 19411 → 19400
+- If rounding leaves a step with 0 blocks, generation fails (the contract rejects a `blockDelta` of 0)
 
 ### 5. Final Block Adjustment
 
@@ -69,6 +71,35 @@ The final block receives remaining tokens to ensure exactly TOTAL_TARGET:
 
 - Calculated as: `TOTAL_TARGET - sum(all previous mps × blockDelta)`
 - Typically ~30% of total supply
+
+### 6. Precision on Fast Chains
+
+`mps` is a whole number per block. Each step first gets one rate, `round(step_tokens / duration)`. On fast chains a long auction has so many blocks that this rate is only a few `mps`, and rounding it skews the curve: a 7-day auction on Base (3,024,000 blocks) gave steps of 4.78–7.63% and a 26.25% final block, and 30-day auctions gave a negative final block.
+
+If any step misses its share by more than 0.1 percentage points, or the final block misses `final_block_pct` by more than 0.5, every step is split instead:
+
+- Step i must release `target_i` mps over `d` blocks, where the targets come from rounding the cumulative share so they add up to exactly the main supply
+- Write `target_i = n × d + r` with `0 ≤ r < d`
+- The step runs `n` mps for `d - r` blocks, then `n + 1` mps for `r` blocks
+- Adjacent elements with the same rate are merged
+
+Step boundaries do not change, so step durations still decrease, and the final block gets exactly `final_block_pct`. The schedule has up to `2 × num_steps + 1` elements (25 by default) plus the prebid element. Schedules that already meet both targets, such as the 86,400-block example below, keep one element per step and are unchanged.
+
+| Auction           | Blocks     | Before: final, step shares | Now: final, step shares | Elements |
+| ----------------- | ---------- | -------------------------- | ----------------------- | -------- |
+| 2 days, Base      | 864,000    | 30.09%, 5.45–6.15%         | 30.00%, 5.8333%         | 21       |
+| 7 days, Base      | 3,024,000  | 26.25%, 4.78–7.63%         | 30.00%, 5.8333%         | 24       |
+| 7 days, Arbitrum  | 2,419,200  | 32.86%, 4.77–6.55%         | 30.00%, 5.8333%         | 23       |
+| 30 days, Base     | 12,960,000 | negative, 9.06–16.34%      | 30.00%, 5.8333%         | 25       |
+| 30 days, Arbitrum | 10,368,000 | negative, 7.25–13.07%      | 30.00%, 5.8333%         | 25       |
+
+When a step averages less than 1 mps per block (beyond about 10 days on Base or 13 days on Arbitrum), `n` is 0: that part of the step releases nothing, and the rest releases 1 mps per block.
+
+With `round_to_nearest`, step boundaries stay rounded, but the split point inside a step is not.
+
+### 7. Contract Limits
+
+The CCA contract (`StepStorage._validate`) requires every `blockDelta` to be at least 1, `sum(mps × blockDelta)` to equal 10,000,000, and the block deltas to add up to the auction length. It sets no limit on the number of elements, but each one adds 8 bytes of deployed data and a step transition while the auction runs. A step that would span 0 or fewer blocks, for example after aggressive `round_to_nearest`, raises a `ValueError`.
 
 ## Mathematical Details
 
@@ -138,7 +169,7 @@ JSON object with:
 - `schedule`: Array of {mps, blockDelta} objects
 - `auction_blocks`: Input auction blocks
 - `prebid_blocks`: Input prebid blocks
-- `total_phases`: Number of phases in the schedule
+- `total_phases`: Number of elements in the schedule (one per step, up to two per step when split, plus prebid and final block)
 - `summary`: Summary statistics including:
   - `total_mps`: Actual total (always 10,000,000)
   - `target_mps`: Target total (10,000,000)
@@ -191,8 +222,8 @@ JSON object with:
   "auction_blocks": 86400,
   "round_to_nearest": 100,
   "schedule": [
-    { "mps": 53, "blockDelta": 10900 },
-    { "mps": 68, "blockDelta": 8500 },
+    { "mps": 54, "blockDelta": 10900 },
+    { "mps": 69, "blockDelta": 8500 },
     { "mps": 75, "blockDelta": 7800 }
     // ... rounded block boundaries
   ]
@@ -256,6 +287,8 @@ The test suite includes:
 - Prebid period handling
 - Different auction durations
 - Custom parameters
+- Byte-for-byte check of the canonical 86,400-block schedule
+- Precision on Base and Arbitrum for 2, 7 and 30 days, with prebid periods and `round_to_nearest`
 
 ## Configuration
 

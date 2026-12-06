@@ -103,6 +103,7 @@ Generates supply schedules using the normalized convex curve algorithm.
 - Decreasing block durations (convex curve property)
 - ~30% in final block
 - Always exactly 10,000,000 MPS total, computed as `sum(mps * blockDelta)`
+- One element per step, or up to two when one rate per step would miss a step's share by more than 0.1 percentage points or the final block by more than 0.5
 
 #### 2. encode_supply_schedule
 
@@ -126,7 +127,7 @@ Encodes supply schedules to bytes for onchain deployment.
 - Base (chain ID: 8453, 0.2s blocks)
 - Arbitrum (chain ID: 42161, about 0.25s blocks)
 
-Block times were measured on 2026-12-05 and change over time (Base moved from 2s to 0.2s), so the configurator measures them from the RPC before converting durations to blocks. On Base and Arbitrum, auctions longer than about 3 days skew the supply curve, because `mps` is a whole number per block.
+Block times were measured on 2026-12-05 and change over time (Base moved from 2s to 0.2s), so the configurator measures them from the RPC before converting durations to blocks. On Base and Arbitrum, a long auction has so many blocks that one whole-number `mps` per step would skew the supply curve, so `generate_supply_schedule` splits each step into two elements with rates `n` and `n + 1` that release its exact share. Past about 10 days on Base or 13 days on Arbitrum, the lower rate is 0.
 
 - Sepolia (chain ID: 11155111, 12s blocks)
 
@@ -188,6 +189,11 @@ Generates supply schedules using a **normalized convex curve**:
 - **Final Block**: ~30% of tokens (configurable 20-40%)
 - **Total**: always exactly 10,000,000 MPS, computed as `sum(mps * blockDelta)`.
   `mps` is a per-block release rate, so the `mps` column alone sums to far less.
+- **Precision**: every step within 0.1 percentage points of its share and the final block
+  within 0.5 of `final_block_pct`. Schedules that meet this with one rate per step are
+  unchanged; others split each step into two elements with rates `n` and `n + 1`.
+  Steps that would span 0 blocks raise an error, because the CCA contract rejects a
+  `blockDelta` of 0.
 
 **Input Parameters:**
 

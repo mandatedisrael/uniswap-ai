@@ -631,16 +631,25 @@ Call `generate_supply_schedule` with:
 
 ### Long auctions on fast chains
 
-`mps` is a whole number per block. On Base (0.2 s) and Arbitrum (about 0.25 s), a long auction has so many blocks that each step's rate is only a few `mps`, and rounding skews the curve. Measured with the default 12 steps:
+`mps` is a whole number per block. On Base (0.2 s) and Arbitrum (about 0.25 s), a long auction has so many blocks that one rate per step would be only a few `mps`, and rounding it would skew the curve. `generate_supply_schedule` checks the single-rate schedule first. If any step misses its share by more than 0.1 percentage points, or the final block misses `final_block_pct` by more than 0.5, it splits each step into two consecutive elements with rates `n` and `n + 1`, sized so the step releases its exact share. Step boundaries do not change, so step durations still decrease. The schedule then has up to 25 elements instead of 13, plus the prebid element.
 
-| Auction          | Blocks    | Final block | Step shares |
-| ---------------- | --------- | ----------- | ----------- |
-| 2 days, Base     | 864,000   | 30.1%       | 5.5–6.2%    |
-| 3 days, Base     | 1,296,000 | 29.1%       | 5.4–6.5%    |
-| 7 days, Base     | 3,024,000 | 26.3%       | 4.8–7.6%    |
-| 7 days, Arbitrum | 2,419,200 | 32.9%       | 4.8–6.6%    |
+Measured with the default 12 steps (ideal step share 5.8333%, final block 30%):
 
-Fewer steps do not fix it. After generating a schedule, read `summary.final_block_percentage`: if it is below 28% or above 32%, show the user the shift and recommend an auction of 3 days or less on these chains, or let them accept the skewed curve knowingly. A final block below about 30% also weakens the auction against last-block sniping, and the bidder skill warns about it.
+| Auction           | Blocks     | Before: final block | Before: step shares | Now: final block | Now: step shares | Elements |
+| ----------------- | ---------- | ------------------- | ------------------- | ---------------- | ---------------- | -------- |
+| 2 days, Base      | 864,000    | 30.09%              | 5.45–6.15%          | 30.00%           | 5.8333%          | 21       |
+| 3 days, Base      | 1,296,000  | 29.06%              | 5.44–6.54%          | 30.00%           | 5.8333%          | 22       |
+| 7 days, Base      | 3,024,000  | 26.25%              | 4.78–7.63%          | 30.00%           | 5.8333%          | 24       |
+| 7 days, Arbitrum  | 2,419,200  | 32.86%              | 4.77–6.55%          | 30.00%           | 5.8333%          | 23       |
+| 7 days, Unichain  | 604,800    | 29.22%              | 5.68–6.10%          | 30.00%           | 5.8333%          | 21       |
+| 30 days, Base     | 12,960,000 | negative (invalid)  | 9.06–16.34%         | 30.00%           | 5.8333%          | 25       |
+| 30 days, Arbitrum | 10,368,000 | negative (invalid)  | 7.25–13.07%         | 30.00%           | 5.8333%          | 25       |
+
+Schedules that already meet both targets keep one element per step and are unchanged, such as the 1-day Unichain example above. With `round_to_nearest`, step boundaries stay rounded, but the split point inside a step is not.
+
+When a step averages less than 1 `mps` per block (auctions longer than about 10 days on Base or 13 days on Arbitrum), its first element has `mps: 0`. That part of the step releases nothing, and the rest releases 1 `mps` per block, so supply arrives in bursts while each step's total stays exact. If the schedule has `mps: 0` elements after the prebid, tell the user and offer a shorter auction.
+
+After generating a schedule, read `summary.final_block_percentage`. It should be within 0.5 percentage points of `final_block_pct` (29.5–30.5% by default). If it is not, do not deploy: show the user the value and the inputs used. A final block below about 30% also weakens the auction against last-block sniping, and the bidder skill warns about it.
 
 ### Example: With prebid period
 

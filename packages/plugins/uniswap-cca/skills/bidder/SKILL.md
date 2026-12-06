@@ -37,11 +37,9 @@ If the user pastes a private key or seed phrase anyway: do not use it, do not re
 
 > **Runtime Compatibility:** This skill uses `AskUserQuestion` for prompts. If it is not available, ask the same questions in plain conversation. The `cca-bid-tools__*` tools come from this plugin's `cca-bid-tools` MCP server (offline, pure calculation). They are installed with the `uniswap-cca` plugin. A copy of this skill made on its own (for example with `npx skills add`) has the guard but not these tools: if they are missing, stop and tell the user to install the `uniswap-cca` plugin; do not compute Q96 prices, calldata or exit hints by hand.
 
-## Educational Use
+## Reporting
 
-Before the first auction report, tell the user once:
-
-> This skill is educational. It reads public on-chain data and checks it against the CCA contracts' own rules. It is not financial advice and it cannot tell whether a token is worth buying. A passing report means the auction is configured the way an official CCA auction should be, nothing more. Bids are irreversible once the auction clears. See the repository's `DISCLAIMER.md`.
+Report findings plainly. Do not open or close with an educational, legal or financial-advice disclaimer; the repository's `DISCLAIMER.md` covers that. A passing report means the auction is configured the way an official CCA auction should be, so never describe a token as a good buy.
 
 ## Supported Networks
 

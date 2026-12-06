@@ -149,10 +149,12 @@ Read `creation_transaction_hash` from the JSON. The explorer is a third party, s
 
 **Route C: log search** (Base, Arbitrum, or any archive RPC the user provides):
 
-| Chain    | RPC with full log history         | Max blocks per query |
+| Chain    | RPC with log history              | Max blocks per query |
 | -------- | --------------------------------- | -------------------- |
 | Base     | `https://base-rpc.publicnode.com` | 50,000               |
 | Arbitrum | `https://arb1.arbitrum.io/rpc`    | 100,000              |
+
+Base publicnode serves logs only from about block 53,000,000 (late October 2026; checked 2026-12) on, and refuses older ranges with "Archive requests require a personal token". For a Base auction created before that, ask the user for an archive RPC as `$RPC_URL`.
 
 ```bash
 cast call "$AUCTION" "startBlock()(uint64)" --rpc-url "$RPC_URL"
@@ -382,6 +384,8 @@ cast client --rpc-url http://127.0.0.1:28545
 anvil --fork-url "$RPC_URL" --port 28545 --auto-impersonate --silent &
 ```
 
+The fork reads state from `$RPC_URL` at its fork block, so that RPC must still serve the block minutes later. On Unichain, fork from `https://mainnet.unichain.org`: publicnode keeps under 100 blocks of state, and after about a minute every fork call fails with "Archive requests require a personal token".
+
 Then, before **every** `cast send` or `cast rpc` to the fork, confirm it is the fork: `cast client` must print a version starting with `anvil/`, and `cast chain-id` must equal Step 2's chain id. Retry for up to 30 seconds while anvil starts. If either check fails, stop.
 
 ```bash
@@ -389,6 +393,18 @@ cast client --rpc-url http://127.0.0.1:28545
 cast chain-id --rpc-url http://127.0.0.1:28545
 PLACEHOLDER=0x000000000000000000000000000000000000dEaD
 cast rpc anvil_setBalance "$PLACEHOLDER" 0x56BC75E2D63100000 --rpc-url http://127.0.0.1:28545
+```
+
+On Arbitrum only (chain id 42161), the auction reads its block number from the `ArbSys` precompile at `0x0000000000000000000000000000000000000064`, which anvil lacks: every checkpoint, exit and claim reverts on the fork with `InvalidFEOpcode`. Put code there that returns the block number (anvil uses the L2 number in the blocks it mines) and mine one block:
+
+```bash
+cast rpc anvil_setCode 0x0000000000000000000000000000000000000064 0x4360005260206000f3 --rpc-url http://127.0.0.1:28545
+cast rpc evm_mine --rpc-url http://127.0.0.1:28545
+```
+
+Then record the final checkpoint and read the final state:
+
+```bash
 cast send "$AUCTION" "checkpoint()" --from "$PLACEHOLDER" --unlocked --rpc-url http://127.0.0.1:28545
 cast call "$AUCTION" "isGraduated()(bool)" --rpc-url http://127.0.0.1:28545
 cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url http://127.0.0.1:28545
@@ -470,6 +486,8 @@ Report both in human units, using the decimals from Step 4. If they differ, the 
 | `plan_exit` says a checkpoint is missing                | Read it with `checkpoints(uint64)` and call again            |
 | `plan_rescue` says a bid is not owned by the wallet     | Drop it; a batch claim of a foreign bid reverts              |
 | A step fails in the fork preview                        | Do not hand over any step; explain the revert and replan     |
+| Fork step reverts with `InvalidFEOpcode` on Arbitrum    | `ArbSys` is missing on the fork; set its code (Step 11)      |
+| Fork calls fail with "Archive requests require..."      | Restart the fork from an RPC that keeps state (Step 11)      |
 | Preview events and balance changes differ               | Non-standard token or currency; explain before signing       |
 
 ## Additional Resources

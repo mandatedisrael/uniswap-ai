@@ -9,6 +9,17 @@ Vet a Continuous Clearing Auction (CCA) before bidding, plan a valid bid price, 
 
 The skill never signs or sends a transaction and never asks for a private key. It builds unsigned transactions, simulates them, and hands them to you to sign with your own wallet.
 
+## Installation
+
+Install the `uniswap-cca` plugin, which brings the skill, its guard and the `cca-bid-tools` server:
+
+```text
+/plugin marketplace add uniswap/uniswap-ai
+/plugin install uniswap-cca@uniswap-ai
+```
+
+The tools need Python 3.10+ with the `mcp` package (`pip3 install "mcp>=1.2.0,<2.0.0"`), and the skill uses Foundry's `cast` and `anvil`. `npx skills add Uniswap/uniswap-ai --skill bidder` copies the skill and its guard but not the server, so the skill stops and asks for the plugin.
+
 ## Invocation
 
 ```text

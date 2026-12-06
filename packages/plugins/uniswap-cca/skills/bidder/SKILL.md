@@ -8,7 +8,9 @@ hooks:
     - matcher: Bash
       hooks:
         - type: command
-          command: 'python3 "${CLAUDE_PLUGIN_ROOT}/skills/bidder/scripts/guard_cast.py"'
+          # Plugin installs set CLAUDE_PLUGIN_ROOT; skills.sh copies the skill into the project's or the
+          # user's .claude/skills. Run the first guard found; if none is found, block every command.
+          command: 'for d in "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/bidder}" "${CLAUDE_PROJECT_DIR:+$CLAUDE_PROJECT_DIR/.claude/skills/bidder}" "$HOME/.claude/skills/bidder"; do if [ -n "$d" ] && [ -f "$d/scripts/guard_cast.py" ]; then exec python3 "$d/scripts/guard_cast.py"; fi; done; echo "bidder: scripts/guard_cast.py not found, so every shell command is blocked. Reinstall the skill." >&2; exit 2'
 license: MIT
 metadata:
   author: uniswap
@@ -33,7 +35,7 @@ Write every cast command plainly, one per line. A hook cannot fully parse a shel
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 
-> **Runtime Compatibility:** This skill uses `AskUserQuestion` for prompts. If it is not available, ask the same questions in plain conversation. The `cca-bid-tools__*` tools come from this plugin's `cca-bid-tools` MCP server (offline, pure calculation). If the server is not running, see `mcp-server/bid-tools/README.md`.
+> **Runtime Compatibility:** This skill uses `AskUserQuestion` for prompts. If it is not available, ask the same questions in plain conversation. The `cca-bid-tools__*` tools come from this plugin's `cca-bid-tools` MCP server (offline, pure calculation). They are installed with the `uniswap-cca` plugin. A copy of this skill made on its own (for example with `npx skills add`) has the guard but not these tools: if they are missing, stop and tell the user to install the `uniswap-cca` plugin; do not compute Q96 prices, calldata or exit hints by hand.
 
 ## Educational Use
 

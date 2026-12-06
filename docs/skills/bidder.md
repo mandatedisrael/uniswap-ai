@@ -7,7 +7,7 @@ order: 6
 
 Vet a Continuous Clearing Auction (CCA) before bidding, plan a valid bid price, build and simulate the bid, monitor it, and exit and claim. This is the bidder's side of the CCA plugin; the [Configurator](./configurator) and [Deployer](./deployer) cover the creator's side.
 
-The skill never signs or sends a transaction and never asks for a private key. It builds unsigned transactions, simulates them, and hands them to you to sign with your own wallet.
+The skill never signs or sends a transaction and never asks for a private key. It builds unsigned transactions, simulates them, and hands them to you to sign with your own wallet. Each signing command starts with `!` and a space, so in Claude Code you can paste it into the prompt and shell mode runs it as you, not as the agent; with `--ledger` you approve on the device. In a normal terminal the `!` is harmless.
 
 ## Installation
 

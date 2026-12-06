@@ -255,8 +255,8 @@ ratio = 0.1  # 10% of 1:1 ratio
 token_decimals = 18
 currency_decimals = 6  # USDC
 
-floorPrice = Q96 * ratio / (10 ** (18 - 6))
-# Result: 7922816251426433759354395
+floorPrice = Q96 * 1 // 10 // (10 ** (18 - 6))  # ratio 0.1, integer math
+# Result: 7922816251426433 (about 7.9e15)
 ```
 
 ### MPS (Milli-Basis Points)

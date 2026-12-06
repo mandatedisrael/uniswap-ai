@@ -303,7 +303,7 @@ cast call "$AUCTION" "currencyRaised()(uint256)" --rpc-url "$RPC_URL"
 cast call "$AUCTION" "isGraduated()(bool)" --rpc-url "$RPC_URL"
 ```
 
-While the auction is live, the clearing price is the first field of the simulated `checkpoint()`; after it ends, use `clearingPrice()`. Re-read the user's bids (one scan, or `bids(uint256)` per id), and re-measure the block time (Step 5) at least once a day.
+While the auction is live, the clearing price is the first field of the simulated `checkpoint()`. Before it starts, pass the floor price. After it ends, `clearingPrice()` and `isGraduated()` are stale until the end block is checkpointed: once `lastCheckpointedBlock` equals the end block they are final; until then, take both from the fork as in Step 11. Re-read the user's bids (one scan, or `bids(uint256)` per id), and re-measure the block time (Step 5) at least once a day.
 
 Call `cca-bid-tools__monitor_bids` with `auction` (`current_block`, the start, end and claim blocks and `required_currency_raised` from the verified event, `clearing_price`, `currency_raised`, `graduated`, the measured `seconds_per_block`, and both decimals for human prices), the user's `bids`, and `previous`: the `snapshot` from the last check, unchanged, or `null` on the first. It returns:
 
@@ -450,7 +450,7 @@ Read two things:
 - **What the auction releases**, from the auction's own events in each receipt (`cast send ... --json`): `BidExited(uint256 indexed,address indexed,uint256,uint256)` carries the currency refunded as its second data word, and `TokensClaimed(uint256 indexed,address indexed,uint256)` the tokens released.
 - **What the owner receives**: the owner's balances before and after, `eth_getBalance` for a native currency or `balanceOf(owner)` on the currency, and `balanceOf(owner)` on the token.
 
-Report both in human units, using the decimals from Step 3. If they differ, the token or currency does not move like a plain ERC-20, and the user must hear that before signing. Seen on mainnet: a "virtual" auction token burns itself on claim and credits the owner elsewhere, for a later conversion step, so the owner's token balance stays at zero while the claim succeeds. If the token's source is verified, describe what its `transfer` code does (not what its comments claim) and point the user to it; suggest no further call it names. Never call the funds lost or safe on the strength of the source alone. Then hand the steps over in order, to sign as in Step 10.
+Report both in human units, using the decimals from Step 4. If they differ, the token or currency does not move like a plain ERC-20, and the user must hear that before signing. Seen on mainnet: a "virtual" auction token burns itself on claim and credits the owner elsewhere, for a later conversion step, so the owner's token balance stays at zero while the claim succeeds. If the token's source is verified, describe what its `transfer` code does (not what its comments claim) and point the user to it; suggest no further call it names. Never call the funds lost or safe on the strength of the source alone. Then hand the steps over in order, to sign as in Step 10.
 
 ## Error Handling
 

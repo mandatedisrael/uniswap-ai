@@ -37,6 +37,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -139,13 +140,20 @@ class Fork:
             port = s.getsockname()[1]
         self.proc = subprocess.Popen(
             ["anvil", "--fork-url", url, "--port", str(port), "--auto-impersonate", "--silent"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdout=subprocess.DEVNULL, stderr=(log := tempfile.TemporaryFile()))
         self.rpc = Rpc(f"http://127.0.0.1:{port}")
+        # Probe the port directly: Rpc retries a refused connection for over a minute,
+        # so polling through it waited about an hour on an anvil that had already
+        # exited (seen when a load-balanced RPC answered "block not found" for its head).
         for _ in range(60):
+            if self.proc.poll() is not None:
+                log.seek(0)
+                raise RuntimeError(f"anvil exited: {log.read().decode(errors='replace').strip()[-500:]}")
             try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
                 self.rpc.result("eth_blockNumber", [])
                 break
-            except Exception:
+            except (OSError, RuntimeError):
                 time.sleep(1)
         else:
             self.close()

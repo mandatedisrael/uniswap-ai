@@ -81,3 +81,13 @@ Arbitrum did not pass at first. CCA reads its block number from the `ArbSys` pre
 Two RPC limits also break forks. publicnode keeps under 100 blocks of state on Unichain and Arbitrum, so about a minute after a fork starts, every call fails with "Archive requests require a personal token". The skill forks those chains from `mainnet.unichain.org` and `arb1.arbitrum.io`.
 
 Reproduce: `python3 verify/verify_mainnet.py exits --chain arbitrum --auction 0x07a1f88cbfca904b6d1b3039d98c4201f8a7311a` from `mcp-server/bid-tools`.
+
+## 9. The Configurator's USDC Price Example Was a Billion Times Too High
+
+The repo's evals had stopped running: every suite pinned `claude-sonnet-4-5-20250929`, retired on 2026-11-30. Moving the bidder and configurator suites to Claude Sonnet 5.5 needed two changes. promptfoo sends `temperature: 0` unless thinking is on, and Sonnet 5.5 rejects a non-default temperature, so the suites use adaptive thinking. A safety classifier also refused two adversarial cases outright, so the suites enable the API's server-side refusal fallback.
+
+The first configurator run then failed on arithmetic. The model priced 0.01 USDC per 18-decimal token at about 7.9e23 instead of 7.9e14. It had copied the skill's own worked example, which gave `Q96 * 0.1 / 10^12` as `7922816251426433759354395`; the value is `7922816251426433`. A USDC auction configured from that example would open with a floor price no one could bid at. The example is fixed on `fix/cca-configurator-block-times`, in integer math, and the skill now says to compute Q96 values with a tool and check them by converting back.
+
+Results on Claude Sonnet 5.5 (2026-12-06): bidder 13 of 13, configurator 2 of 2.
+
+Reproduce: `python3 -c "print(2**96 // 10 // 10**12)"` prints `7922816251426433`.

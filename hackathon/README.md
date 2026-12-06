@@ -2,6 +2,8 @@
 
 Uniswap's Continuous Clearing Auction (CCA) is the protocol's on-chain token launch mechanism. The repository already ships agent skills for the creator's side (`configurator`, `deployer`). This work adds the other side of the market: a `bidder` skill that lets any coding agent vet an auction, place a valid bid, watch it, and get every last unit of currency and tokens back out, with the user signing every transaction.
 
+**Live site:** <https://cca-bidder.vercel.app>, which checks a real auction in your browser with the skill's own vetting code.
+
 It is built as a contribution to [`Uniswap/uniswap-ai`](https://github.com/Uniswap/uniswap-ai), inside the existing `uniswap-cca` plugin, and follows that repository's rules: agent-agnostic Markdown skill, an Nx project, tests, evals and docs.
 
 ## What It Does

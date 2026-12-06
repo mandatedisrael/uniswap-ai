@@ -59,6 +59,8 @@ RPCS = {
     "sepolia": "https://ethereum-sepolia-rpc.publicnode.com",
 }
 PLACEHOLDER = "0x000000000000000000000000000000000000dEaD"
+ARBSYS = "0x0000000000000000000000000000000000000064"
+ARBSYS_STUB = "0x4360005260206000f3"  # NUMBER PUSH1 0 MSTORE PUSH1 32 PUSH1 0 RETURN
 
 # Selectors and event topics, each checked with `cast sig` / `cast keccak`.
 SEL = {
@@ -149,6 +151,13 @@ class Fork:
             self.close()
             raise RuntimeError("anvil did not start")
         self.rpc.result("anvil_setBalance", [PLACEHOLDER, hex(10**21)])
+        if int(self.rpc.result("eth_chainId", []), 16) == 42161:
+            # On Arbitrum, CCA reads its block number from ArbSys(0x64).arbBlockNumber(),
+            # a precompile anvil lacks: every checkpoint, exit and claim reverts on the
+            # fork. Stand in code that returns NUMBER, which anvil sets to the L2 number
+            # in the blocks it mines; mine one so later calls see it too.
+            self.rpc.result("anvil_setCode", [ARBSYS, ARBSYS_STUB])
+            self.rpc.result("evm_mine", [])
 
     def send(self, to: str, data: str) -> dict:
         tx = self.rpc.result("eth_sendTransaction",

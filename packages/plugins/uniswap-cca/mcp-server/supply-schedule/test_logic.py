@@ -427,6 +427,138 @@ def test_rounding_validation():
     print("\n✓ Rounding validation test passed!")
 
 
+def test_canonical_output_unchanged():
+    """
+    Schedules that are already precise must not change.
+
+    This is the example in the configurator SKILL.md and the server README:
+    1 day on Unichain (86,400 blocks), default parameters.
+    """
+    print("\nTesting that the canonical sample is unchanged...")
+
+    expected = [
+        {"mps": 54, "blockDelta": 10894},
+        {"mps": 68, "blockDelta": 8517},
+        {"mps": 75, "blockDelta": 7803},
+        {"mps": 79, "blockDelta": 7373},
+        {"mps": 83, "blockDelta": 7068},
+        {"mps": 85, "blockDelta": 6835},
+        {"mps": 88, "blockDelta": 6647},
+        {"mps": 90, "blockDelta": 6490},
+        {"mps": 92, "blockDelta": 6356},
+        {"mps": 94, "blockDelta": 6238},
+        {"mps": 95, "blockDelta": 6136},
+        {"mps": 97, "blockDelta": 6043},
+        {"mps": 2988006, "blockDelta": 1},
+    ]
+    assert generate_schedule(86400, 0) == expected
+    assert generate_schedule(86400, 43200) == [{"mps": 0, "blockDelta": 43200}] + expected
+
+    # Rounded variant keeps one element per step too
+    rounded = generate_schedule(86400, 0, round_to_nearest=100)
+    assert len(rounded) == DEFAULT_NUM_STEPS + 1
+    assert rounded[:3] == [
+        {"mps": 54, "blockDelta": 10900},
+        {"mps": 69, "blockDelta": 8500},
+        {"mps": 75, "blockDelta": 7800},
+    ]
+    print("  ✓ 86,400-block schedule matches the documented example")
+    print("\n✓ Canonical output test passed!")
+
+
+def assert_precise(schedule, auction_blocks, prebid_blocks=0, num_steps=DEFAULT_NUM_STEPS,
+                   final_block_pct=DEFAULT_FINAL_BLOCK_PCT, alpha=DEFAULT_ALPHA,
+                   round_to_nearest=None, label=""):
+    """Check the contract limits and the precision targets for one schedule."""
+    # Exact total and contract/encoding limits
+    total = sum(e["mps"] * e["blockDelta"] for e in schedule)
+    assert total == TOTAL_TARGET, f"{label}: total {total} != {TOTAL_TARGET}"
+    for e in schedule:
+        assert e["blockDelta"] >= 1, f"{label}: blockDelta must be >= 1, got {e}"
+        assert 0 <= e["mps"] < 2**24, f"{label}: mps out of range: {e}"
+        assert e["blockDelta"] < 2**40, f"{label}: blockDelta out of range: {e}"
+    assert schedule[-1]["blockDelta"] == 1, f"{label}: final element must be 1 block"
+    if prebid_blocks > 0:
+        assert schedule[0] == {"mps": 0, "blockDelta": prebid_blocks}, f"{label}: prebid element"
+    assert sum(e["blockDelta"] for e in schedule) == prebid_blocks + auction_blocks + 1
+    encode_supply_schedule(schedule)
+
+    # Precision: every step within 0.1 pp, final block within 0.5 pp
+    boundaries = step_boundaries(auction_blocks, num_steps, final_block_pct, alpha, round_to_nearest)
+    ideal_step_pct = (1.0 - final_block_pct) / num_steps * 100
+    shares = [t / TOTAL_TARGET * 100 for t in step_token_totals(schedule, boundaries, prebid_blocks)]
+    worst = max(abs(s - ideal_step_pct) for s in shares)
+    final_pct = schedule[-1]["mps"] / TOTAL_TARGET * 100
+    assert worst <= 0.1, f"{label}: step share off by {worst:.4f} pp"
+    assert abs(final_pct - final_block_pct * 100) <= 0.5, f"{label}: final block {final_pct:.2f}%"
+
+    # Step durations still decrease along the convex curve
+    durations = [b - a for a, b in zip(boundaries, boundaries[1:])]
+    if round_to_nearest is None and alpha > 1:
+        assert all(x > y for x, y in zip(durations, durations[1:])), f"{label}: {durations}"
+    return shares, final_pct
+
+
+def test_fast_chain_precision():
+    """
+    Long auctions on fast chains keep exact step shares and final block.
+
+    Block times measured on 2026-12-05: Base 0.2 s, Arbitrum 0.248 s
+    (about 0.25 s). CCA on Arbitrum counts L2 blocks.
+    """
+    print("\nTesting precision on fast chains...")
+
+    chains = [("Base", 0.2), ("Arbitrum", 0.25), ("Arbitrum", 0.248)]
+    for chain, block_time in chains:
+        for days in (2, 7, 30):
+            blocks = round(days * 86400 / block_time)
+            for prebid in (0, round(3600 / block_time)):
+                for rounding in (None, 100, 1000):
+                    label = f"{days}d {chain} ({blocks} blocks, prebid {prebid}, round {rounding})"
+                    schedule = generate_schedule(blocks, prebid, round_to_nearest=rounding)
+                    shares, final_pct = assert_precise(
+                        schedule, blocks, prebid, round_to_nearest=rounding, label=label
+                    )
+                    # The split never needs more than two elements per step
+                    assert len(schedule) <= 2 * DEFAULT_NUM_STEPS + 1 + (1 if prebid else 0)
+                    if rounding is not None:
+                        b = step_boundaries(blocks, round_to_nearest=rounding)
+                        assert all(x % rounding == 0 for x in b[:-1]), f"{label}: {b}"
+            print(f"  ✓ {days}d {chain} ({block_time}s, {blocks:,} blocks): "
+                  f"steps {min(shares):.4f}–{max(shares):.4f}%, final {final_pct:.2f}%")
+
+    print("\n✓ Fast chain precision test passed!")
+
+
+def test_custom_parameters_precision():
+    """Custom step counts, final block sizes and alphas also meet the targets on long auctions."""
+    print("\nTesting precision with custom parameters...")
+
+    for num_steps, final_pct, alpha in [(4, 0.3, 1.2), (6, 0.25, 1.0), (8, 0.4, 1.5), (15, 0.35, 1.3)]:
+        for blocks in (864000, 3024000, 12960000):
+            label = f"{num_steps} steps, {final_pct} final, alpha {alpha}, {blocks} blocks"
+            schedule = generate_schedule(blocks, 0, num_steps, final_pct, alpha)
+            assert_precise(schedule, blocks, 0, num_steps, final_pct, alpha, label=label)
+    print("  ✓ All custom parameter sets within tolerance")
+    print("\n✓ Custom parameters precision test passed!")
+
+
+def test_sub_unit_rates():
+    """
+    30 days on Base averages under 1 mps per block.
+
+    Each step then runs at 0 mps and then 1 mps, so its share stays exact.
+    """
+    print("\nTesting rates below 1 mps per block...")
+
+    schedule = generate_schedule(12960000, 0)
+    assert {e["mps"] for e in schedule[:-1]} == {0, 1}
+    assert schedule[-1]["mps"] == 3000000
+    assert_precise(schedule, 12960000, label="30d Base")
+    print(f"  ✓ {len(schedule)} elements, rates 0 and 1, final block 30.00%")
+    print("\n✓ Sub-unit rate test passed!")
+
+
 if __name__ == "__main__":
     test_basic_schedule()
     test_canonical_sample()
@@ -436,6 +568,10 @@ if __name__ == "__main__":
     test_custom_parameters()
     test_encode_schedule()
     test_rounding_validation()
+    test_canonical_output_unchanged()
+    test_fast_chain_precision()
+    test_custom_parameters_precision()
+    test_sub_unit_rates()
     print("\n" + "="*60)
     print("✓ All tests passed!")
     print("="*60)

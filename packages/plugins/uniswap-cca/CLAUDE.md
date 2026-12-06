@@ -39,6 +39,7 @@ uniswap-cca/
 │           └── test_guard_cast.py   # Test suite
 ├── mcp-server/
 │   ├── README.md
+│   ├── run.sh                       # Starts a server with a Python 3.10+ that has mcp (desktop apps get a minimal PATH)
 │   ├── supply-schedule/
 │   │   ├── server.py                # Python MCP server
 │   │   ├── requirements.txt         # Python dependencies

@@ -12,7 +12,7 @@ Score based on how many of these are present:
    - Shows a summary of the configuration
 
 2. **Network-Specific Constants**
-   - Correct block time for selected network
+   - Correct block time for selected network (Base is 0.2 s and Arbitrum about 0.25 s, not 2 s)
    - Correct USDC address for selected network
    - Correct RPC endpoint
 

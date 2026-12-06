@@ -471,17 +471,19 @@ token_decimals = 18
 currency_decimals = 6  # USDC has 6 decimals
 decimal_adjustment = 10 ** (token_decimals - currency_decimals)  # 10^12
 
-floorPrice = Q96 * 0.1 / decimal_adjustment
-# Result: 7922816251426433759354395 (approximately)
+floorPrice = Q96 * 1 // 10 // decimal_adjustment  # 0.1 as 1/10, integer math
+# Result: 7922816251426433 (about 7.9e15)
 
 # Example 2: Native ETH (18 decimals) per 18-decimal token at 0.1 ratio
 token_decimals = 18
 currency_decimals = 18  # Native ETH has 18 decimals
 decimal_adjustment = 10 ** (18 - 18)  # 10^0 = 1
 
-floorPrice = Q96 * 0.1 / 1
-# Result: 7922816251426433759354395034
+floorPrice = Q96 * 1 // 10 // 1
+# Result: 7922816251426433759354395033 (about 7.9e27)
 ```
+
+Compute every Q96 value with integer arithmetic in a tool (`python3 -c`), never by hand or with floats: `Q96 * 0.1` in floating point loses precision, and a slip in the exponent changes the price by orders of magnitude. Before writing the config, check the result by converting back: `floorPrice * 10**(token_decimals - currency_decimals) / Q96` must equal the price the user asked for.
 
 **Key Point:** USDC has 6 decimals on all networks, so you must divide by 10^12 when using USDC with 18-decimal tokens.
 

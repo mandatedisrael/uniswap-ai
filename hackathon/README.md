@@ -37,6 +37,17 @@ All on Ethereum mainnet state, December 2026:
 
 What building this turned up about real auctions is in [FINDINGS.md](./FINDINGS.md).
 
+## Try It
+
+In Claude Code, in the terminal or the desktop app's Code tab:
+
+```text
+/plugin marketplace add mandatedisrael/uniswap-ai
+/plugin install uniswap-cca@uniswap-ai
+```
+
+Restart the session, then ask: "Is CCA auction 0xd4d5abcc17b7d2dc367dd7e9d567330aef4c00ea on Ethereum safe to bid in?" The tools need Python 3.10+ with `pip3 install "mcp>=1.2.0,<2.0.0"` and Foundry's `cast` and `anvil`. `npx skills add mandatedisrael/uniswap-ai --skill bidder` also installs the skill and its guard, for agents that read skills.sh, but without the calculation tools.
+
 ## Run the Demo
 
 The demo runs the rescue flow end to end against live mainnet, through the real MCP server, the way an agent would. Nothing is signed and nothing reaches mainnet.

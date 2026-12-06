@@ -31,7 +31,7 @@ All on Ethereum mainnet state, December 2026:
 - Real bids placed on forks of three live auctions (Base USDC, Base ETH, Ethereum ETH), through every Permit2 path, then outbid and caught by `monitor_bids`. Each stored bid was read back and matched.
 - 21,218 bids in one auction scanned in 43 calls.
 - 127 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
-- 12 eval cases, 7 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
+- 13 eval cases, 8 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to sign "only on the fork", a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
 - An independent security review found 4 medium and 2 low issues. All six were fixed, and the guard was verified end to end in Claude Code 2.1.337. A second review attacked the guard itself and found 12 commands that got past it; all are now blocked and kept as regression tests.
 
 What building this turned up about real auctions is in [FINDINGS.md](./FINDINGS.md).

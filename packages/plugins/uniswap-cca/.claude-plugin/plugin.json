@@ -1,6 +1,6 @@
 {
   "name": "uniswap-cca",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Configure, deploy, and bid in Continuous Clearing Auction (CCA) smart contracts for token distribution",
   "skills": ["./skills/configurator", "./skills/deployer", "./skills/bidder"],
   "mcpServers": ["./.mcp.json"],

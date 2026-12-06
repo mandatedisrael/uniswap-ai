@@ -16,6 +16,8 @@ from logic import _check_uint, format_decimal, q96_to_price
 ENDING_SOON_SECONDS = 3600
 MIN_CHECK_SECONDS = 60
 MAX_CHECK_SECONDS = 3600
+# Once the user has been told to act, remind them at this pace instead of re-checking at once.
+REMIND_SECONDS = 600
 
 LIVE_STATUSES = ("in_the_money", "at_clearing_price", "outbid")
 
@@ -55,6 +57,23 @@ def _position(max_price: int, clearing: int) -> str:
     return "outbid"
 
 
+def _check_snapshot(previous) -> None:
+    if previous is None:
+        return
+    error = "previous must be the snapshot from the last check, unchanged, or null"
+    if not isinstance(previous, dict):
+        raise ValueError(error)
+    old_bids = previous.get("bids", {})
+    if not isinstance(old_bids, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in old_bids.items()):
+        raise ValueError(error)
+    pending = previous.get("pending", [])
+    if not isinstance(pending, list) or not all(isinstance(i, str) for i in pending):
+        raise ValueError(error)
+    for key in ("graduated", "ending_soon"):
+        if previous.get(key) is not None and not isinstance(previous.get(key), bool):
+            raise ValueError(error)
+
+
 def monitor_bids(auction: dict, bids: list, previous=None) -> dict:
     """
     auction: current_block, start_block, end_block, claim_block, clearing_price
@@ -79,8 +98,7 @@ def monitor_bids(auction: dict, bids: list, previous=None) -> dict:
     spb = _seconds_per_block(auction.get("seconds_per_block"))
     if not isinstance(bids, list) or not bids:
         raise ValueError("bids must be a non-empty list")
-    if previous is not None and not isinstance(previous, dict):
-        raise ValueError("previous must be the snapshot from the last check, or null")
+    _check_snapshot(previous)
 
     token_dec, cur_dec = auction.get("token_decimals"), auction.get("currency_decimals")
     human = token_dec is not None and cur_dec is not None
@@ -155,14 +173,17 @@ def monitor_bids(auction: dict, bids: list, previous=None) -> dict:
         reports.append(report)
 
     statuses = {r["bid_id"]: r["status"] for r in reports}
-    pending = any(r["action"] in ("plan_exit", "claim") for r in reports)
+    pending_ids = sorted((r["bid_id"] for r in reports if r["action"] in ("plan_exit", "claim")), key=int)
+    pending = bool(pending_ids)
+    already_told = previous is not None and set(pending_ids) <= set(previous.get("pending", []))
     stop = all(r["status"] == "done" for r in reports)
 
     # When to look again.
     if stop:
         next_check = None
     elif pending and phase in ("ended", "claimable"):
-        next_check = 0
+        # Act now the first time; after that, remind at a steady pace until the user acts.
+        next_check = REMIND_SECONDS if already_told else 0
     elif phase == "not_started":
         next_check = _clamp(time["to_start"]["seconds"])
     elif phase == "live":
@@ -202,5 +223,6 @@ def monitor_bids(auction: dict, bids: list, previous=None) -> dict:
         "alerts": alerts,
         "next_check_seconds": next_check,
         "stop": stop,
-        "snapshot": {"phase": phase, "graduated": graduated, "ending_soon": ending_soon, "bids": statuses},
+        "snapshot": {"phase": phase, "graduated": graduated, "ending_soon": ending_soon, "bids": statuses,
+                     "pending": pending_ids},
     }

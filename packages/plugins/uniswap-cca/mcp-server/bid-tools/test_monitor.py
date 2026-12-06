@@ -88,6 +88,16 @@ def test_after_the_end():
     assert claim["next_check_seconds"] == 0 and by_id(claim)["2"]["status"] == "done"
 
 
+def test_reminds_instead_of_spinning_after_the_end():
+    first = monitor_bids(auction(1050, graduated=True), BIDS)
+    assert first["next_check_seconds"] == 0 and first["snapshot"]["pending"] == ["0", "1", "2"]
+    again = monitor_bids(auction(1051, graduated=True), BIDS, first["snapshot"])
+    assert again["next_check_seconds"] == 600
+    # A newly actionable bid is news again.
+    partial = dict(first["snapshot"], pending=["0", "1"])
+    assert monitor_bids(auction(1052, graduated=True), BIDS, partial)["next_check_seconds"] == 0
+
+
 def test_stops_when_everything_is_done():
     done = [bid(0, 12 * Q, exited_block=1001), bid(1, 10 * Q, exited_block=1001)]
     r = monitor_bids(auction(1200, graduated=True), done)
@@ -119,6 +129,10 @@ def test_rejects_bad_input():
     expect_error(monitor_bids, auction(500), [])
     expect_error(monitor_bids, auction(500), [bid(0, Q), bid(0, Q)])
     expect_error(monitor_bids, auction(500), BIDS, "snapshot")
+    expect_error(monitor_bids, auction(500), BIDS, {"bids": ["7"]})
+    expect_error(monitor_bids, auction(500), BIDS, {"bids": {"7": 1}})
+    expect_error(monitor_bids, auction(500), BIDS, {"pending": "0"})
+    expect_error(monitor_bids, auction(500), BIDS, {"graduated": "yes"})
 
 
 def main():

@@ -357,7 +357,8 @@ async def list_tools() -> list[Tool]:
                 "claimable), each bid's status (in_the_money, at_clearing_price, outbid, exited, done) and action "
                 "(none, plan_exit, wait, claim), graduation progress, time left from the measured block time, alerts "
                 "for changes since the previous check, next_check_seconds (null with stop=true once every bid is "
-                "done; 0 means act now), and a snapshot to pass back as previous on the next check. Reports only: "
+                "done; \"0\" means act now, and later checks remind every 600 s until the user acts), and a snapshot "
+                "to pass back as previous on the next check. Integers come back as decimal strings. Reports only: "
                 "the next transaction comes from plan_exit. While live, pass the clearing price from simulating "
                 "checkpoint()."
             ),
@@ -585,7 +586,10 @@ def _monitor_bids(arguments: dict) -> dict:
     if not isinstance(raw_bids, list):
         raise ValueError("bids must be a list")
     bids = [_uints(b, ["bid_id", "max_price", "exited_block", "tokens_filled"]) for b in raw_bids]
-    return monitor_bids(state, bids, arguments.get("previous"))
+    try:
+        return monitor_bids(state, bids, arguments.get("previous"))
+    except AttributeError as exc:
+        raise ValueError(f"malformed input: {exc}")
 
 
 def _build_claim_batch(arguments: dict) -> dict:

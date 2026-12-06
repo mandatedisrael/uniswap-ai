@@ -7,11 +7,34 @@ Test the supply schedule generation logic with normalized convex curve.
 from logic import (
     generate_schedule,
     encode_supply_schedule,
+    step_boundaries,
     TOTAL_TARGET,
     DEFAULT_NUM_STEPS,
     DEFAULT_FINAL_BLOCK_PCT,
     DEFAULT_ALPHA,
 )
+
+
+def step_token_totals(schedule, boundaries, prebid_blocks=0):
+    """
+    Tokens (mps * blocks) released inside each step's block range.
+
+    A step may be stored as several elements, and neighbouring elements with
+    the same rate may be merged across a step boundary, so this walks block
+    ranges instead of assuming one element per step.
+    """
+    body = schedule[1:-1] if prebid_blocks > 0 else schedule[:-1]
+    totals = [0] * (len(boundaries) - 1)
+    pos = 0
+    for element in body:
+        end = pos + element["blockDelta"]
+        for k in range(len(totals)):
+            lo, hi = max(pos, boundaries[k]), min(end, boundaries[k + 1])
+            if hi > lo:
+                totals[k] += element["mps"] * (hi - lo)
+        pos = end
+    assert pos == boundaries[-1], f"Steps cover {pos} blocks, expected {boundaries[-1]}"
+    return totals
 
 
 def test_basic_schedule():
@@ -201,13 +224,15 @@ def test_different_durations():
 
         print(f"\n{description}:")
         print(f"  Total blocks: {blocks}")
-        print(f"  Steps: {len(schedule) - 1} (+ final block)")
+        print(f"  Elements: {len(schedule) - 1} (+ final block)")
         print(f"  Total MPS: {total_mps}")
         print(f"  Final block: {final_percentage:.2f}%")
 
-        # Verify decreasing durations
-        first_duration = schedule[0]["blockDelta"]
-        last_duration = schedule[-2]["blockDelta"]  # Second to last (before final block)
+        # Verify decreasing step durations. A step can be stored as two
+        # elements, so read durations from the step boundaries.
+        boundaries = step_boundaries(blocks)
+        first_duration = boundaries[1] - boundaries[0]
+        last_duration = boundaries[-1] - boundaries[-2]
         print(f"  First step duration: {first_duration} blocks")
         print(f"  Last step duration: {last_duration} blocks")
         print(f"  Durations decrease: {first_duration > last_duration}")
@@ -359,12 +384,11 @@ def test_rounding_validation():
     """Test that rounding validation catches supply loss."""
     print("\nTesting rounding validation...")
 
-    # Test parameters that are likely to cause zero-duration blocks with aggressive rounding
-    # Using small auction_blocks with large round_to_nearest
+    # 1000 blocks rounded to the nearest 500 collapses most steps to zero
+    # blocks. The CCA contract reverts on a blockDelta of 0
+    # (StepBlockDeltaCannotBeZero), so generation must refuse.
     try:
-        # This should fail: 1000 blocks with rounding to nearest 500
-        # With 12 steps, this will likely create duplicate boundaries
-        schedule = generate_schedule(
+        generate_schedule(
             auction_blocks=1000,
             prebid_blocks=0,
             num_steps=12,
@@ -372,14 +396,19 @@ def test_rounding_validation():
             alpha=1.2,
             round_to_nearest=500  # Very aggressive rounding
         )
-        print(f"  Generated schedule: {len(schedule)} phases")
-        print(f"  ✓ Validation passed (no supply loss detected)")
+        assert False, "Should have raised ValueError for zero-block steps"
     except ValueError as e:
-        if "Schedule totals" in str(e):
-            print(f"  ✓ Validation correctly caught supply loss: {e}")
-        else:
-            # Re-raise if it's a different error
-            raise
+        assert "blockDelta" in str(e), f"Expected a zero-block step error, got: {e}"
+        print(f"  ✓ Validation correctly refused zero-block steps: {e}")
+
+    # Rounding a boundary up past the end makes the last step negative:
+    # boundaries [0, 500, 450]
+    try:
+        generate_schedule(auction_blocks=450, num_steps=2, round_to_nearest=500)
+        assert False, "Should have raised ValueError for a negative step"
+    except ValueError as e:
+        assert "blockDelta" in str(e), f"Expected a zero-block step error, got: {e}"
+        print(f"  ✓ Validation correctly refused a negative step: {e}")
 
     # Test case that should succeed: reasonable rounding
     schedule_good = generate_schedule(

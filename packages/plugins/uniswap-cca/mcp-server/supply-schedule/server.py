@@ -88,6 +88,10 @@ async def list_tools() -> list[Tool]:
                 f"The schedule distributes supply equally across {DEFAULT_NUM_STEPS} steps (configurable) with "
                 f"time durations that DECREASE over time (convex curve property). Each step releases equal token amounts. "
                 f"Approximately {DEFAULT_FINAL_BLOCK_PCT*100}% of supply is reserved for the final block. "
+                "mps is a whole number per block, so when one rate per step would miss a step's share by more "
+                "than 0.1 percentage points or the final block by more than 0.5 (long auctions on fast chains such "
+                "as Base and Arbitrum), each step is split into two consecutive elements with rates n and n+1 that "
+                "release its exact share; the schedule then has up to 2 elements per step instead of 1. "
                 "Returns an array of {mps, blockDelta} objects. "
                 "MPS = milli-basis points (1e7 = 10 million), representing tokens per block."
             ),

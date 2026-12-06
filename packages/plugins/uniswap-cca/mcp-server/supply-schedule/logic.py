@@ -19,6 +19,118 @@ DEFAULT_NUM_STEPS = 12  # Number of steps for gradual release
 DEFAULT_FINAL_BLOCK_PCT = 0.30  # ~30% reserved for final block
 DEFAULT_ALPHA = 1.2  # Convexity exponent for normalized curve C(t) = t^alpha
 
+# Precision targets, in percentage points of TOTAL_TARGET. A schedule whose
+# single-rate steps meet both is returned as is; otherwise each step is split
+# into two sub-steps that release its exact share.
+STEP_TOLERANCE_PCT = 0.1  # max deviation of a step's share from the ideal
+FINAL_TOLERANCE_PCT = 0.5  # max deviation of the final block from final_block_pct
+
+
+def step_boundaries(
+    auction_blocks: int,
+    num_steps: int = DEFAULT_NUM_STEPS,
+    final_block_pct: float = DEFAULT_FINAL_BLOCK_PCT,
+    alpha: float = DEFAULT_ALPHA,
+    round_to_nearest: Optional[int] = None,
+) -> list[int]:
+    """
+    Block boundaries of the num_steps equal-token steps, from 0 to auction_blocks.
+
+    Uses the normalized convex curve C(t) = t^alpha. Equal token amounts per
+    step mean cumulative fraction i/num_steps of the main supply is released at
+    t_i = C^{-1}(i/num_steps) = (i/num_steps)^(1/alpha). Because alpha > 1,
+    early steps span more blocks (lower mps) than later ones (higher mps).
+    Offsets are relative to the end of any prebid period.
+    """
+    main_supply_pct = 1.0 - final_block_pct
+    step_tokens_pct = main_supply_pct / num_steps
+    time_boundaries = [0.0]  # t_0 = 0
+    for i in range(1, num_steps + 1):
+        # Cumulative fraction of main supply at step i (normalized to [0,1]).
+        # Kept in this form so boundaries match earlier releases bit for bit.
+        cum_pct = i * step_tokens_pct / main_supply_pct
+        time_boundaries.append(cum_pct ** (1.0 / alpha))
+
+    # Convert normalized times [0,1] to block numbers [0, auction_blocks]
+    block_boundaries = [round(t * auction_blocks) for t in time_boundaries]
+
+    # Optional rounding to nearest N blocks (Step 2 in Notion doc)
+    if round_to_nearest is not None and round_to_nearest > 0:
+        block_boundaries = [
+            round(b / round_to_nearest) * round_to_nearest
+            for b in block_boundaries
+        ]
+        # Ensure last boundary is exactly auction_blocks
+        block_boundaries[-1] = auction_blocks
+
+    return block_boundaries
+
+
+def _single_rate_steps(boundaries: list[int], step_tokens: float) -> list[dict[str, int]]:
+    """One element per step, with mps = round(step_tokens / duration), at least 1."""
+    steps = []
+    for start, end in zip(boundaries, boundaries[1:]):
+        duration = end - start
+        mps = max(1, round(step_tokens / duration))
+        steps.append({"mps": mps, "blockDelta": duration})
+    return steps
+
+
+def _split_rate_steps(boundaries: list[int], main_tokens: int) -> list[dict[str, int]]:
+    """
+    One or two elements per step, so each step releases its exact token target.
+
+    Step i must release target_i whole mps over d blocks. Writing
+    target_i = n * d + r with 0 <= r < d, the step runs n mps for d - r blocks
+    and then n + 1 mps for r blocks (the second element is dropped when r = 0).
+    The step's block range does not change, and the rate never falls inside a
+    step. When the step's average rate is below 1 mps per block, n is 0 and the
+    first part of the step releases nothing.
+
+    Targets come from rounding the cumulative share, round(i * main_tokens /
+    num_steps), so they add up to exactly main_tokens. Neighbouring elements
+    with the same rate are merged, since each element costs gas on deployment
+    and when the auction advances past it.
+    """
+    num_steps = len(boundaries) - 1
+
+    def cumulative(i: int) -> int:
+        # round(i * main_tokens / num_steps), in exact integer arithmetic
+        return (2 * i * main_tokens + num_steps) // (2 * num_steps)
+
+    steps: list[dict[str, int]] = []
+
+    def append(mps: int, blocks: int) -> None:
+        if steps and steps[-1]["mps"] == mps:
+            steps[-1]["blockDelta"] += blocks
+        else:
+            steps.append({"mps": mps, "blockDelta": blocks})
+
+    for i in range(num_steps):
+        duration = boundaries[i + 1] - boundaries[i]
+        target = cumulative(i + 1) - cumulative(i)
+        low, extra = divmod(target, duration)
+        append(low, duration - extra)
+        if extra:
+            append(low + 1, extra)
+    return steps
+
+
+def _within_tolerance(
+    steps: list[dict[str, int]],
+    step_tokens: float,
+    final_tokens: float,
+) -> bool:
+    """True if every single-rate step and the final block meet the precision targets."""
+    # The small slack keeps a deviation of exactly the tolerance inside it,
+    # despite float error in step_tokens.
+    step_limit = STEP_TOLERANCE_PCT / 100 * TOTAL_TARGET + 1e-6
+    final_limit = FINAL_TOLERANCE_PCT / 100 * TOTAL_TARGET + 1e-6
+    if any(abs(s["mps"] * s["blockDelta"] - step_tokens) > step_limit for s in steps):
+        return False
+    actual_final = TOTAL_TARGET - sum(s["mps"] * s["blockDelta"] for s in steps)
+    return abs(actual_final - final_tokens) <= final_limit
+
 
 def generate_schedule(
     auction_blocks: int,
@@ -38,8 +150,18 @@ def generate_schedule(
         4. Time boundaries calculated from normalized curve C(t) = t^alpha
         5. Block durations DECREASE over time (convex curve property)
         6. Optional rounding of block boundaries to round numbers
+        7. Each step first gets one whole-number rate. If a step then misses
+           its share by more than STEP_TOLERANCE_PCT, or the final block
+           misses final_block_pct by more than FINAL_TOLERANCE_PCT, every step
+           is split into two sub-steps with rates n and n + 1 that release its
+           exact share (see _split_rate_steps)
 
     The key insight: equal token amounts + convex supply curve = decreasing time intervals.
+
+    Step 7 matters on fast chains such as Base and Arbitrum, where a long
+    auction has so many blocks that a step's rate is only a few mps and
+    rounding it skews the curve. Schedules that already meet the targets keep
+    one element per step.
 
     Args:
         auction_blocks: Total number of blocks for the auction
@@ -47,10 +169,15 @@ def generate_schedule(
         num_steps: Number of steps for gradual release (default: 12)
         final_block_pct: Percentage of supply for final block (default: 0.30)
         alpha: Convexity exponent for curve C(t) = t^alpha (default: 1.2)
-        round_to_nearest: Round block boundaries to nearest N blocks (optional)
+        round_to_nearest: Round step boundaries to nearest N blocks (optional).
+            Split points inside a step are not rounded.
 
     Returns:
         List of dicts with 'mps' and 'blockDelta' keys
+
+    Raises:
+        ValueError: If a step would span zero or fewer blocks (the CCA contract
+            rejects a blockDelta of 0), or the total is not TOTAL_TARGET
     """
     schedule = []
 
@@ -60,66 +187,32 @@ def generate_schedule(
 
     # Calculate token amount per step (equal distribution)
     main_supply_pct = 1.0 - final_block_pct  # e.g., 0.70 for 30% final block
-    step_tokens_pct = main_supply_pct / num_steps  # e.g., 0.70 / 12 = 0.058333...
+    step_tokens = main_supply_pct / num_steps * TOTAL_TARGET  # e.g., 583,333.33 mps
+    boundaries = step_boundaries(
+        auction_blocks, num_steps, final_block_pct, alpha, round_to_nearest
+    )
+    for i, (start, end) in enumerate(zip(boundaries, boundaries[1:])):
+        if end <= start:
+            raise ValueError(
+                f"Step {i + 1} spans {end - start} blocks, but the CCA contract requires "
+                f"every blockDelta to be at least 1. Use a longer auction, fewer steps "
+                f"(num_steps={num_steps}) or a smaller round_to_nearest ({round_to_nearest})."
+            )
 
-    # Calculate time boundaries from normalized convex curve C(t) = t^alpha.
-    # We want equal token amounts per step, so cumulative supply at step i = i/num_steps.
-    # Since C(t) = t^alpha maps [0,1] -> [0,1], its inverse t = C^{-1}(s) = s^{1/alpha}
-    # gives the time at which cumulative fraction s of main supply is released.
-    # Because alpha > 1, the curve is convex: early steps span longer durations
-    # (lower MPS) and later steps span shorter durations (higher MPS).
-    time_boundaries = [0.0]  # t_0 = 0
-    for i in range(1, num_steps + 1):
-        # Cumulative fraction of main supply at step i (normalized to [0,1])
-        cum_pct = i * step_tokens_pct / main_supply_pct
-        # Inverse of C(t) = t^alpha gives the normalized time boundary
-        t_i = cum_pct ** (1.0 / alpha)
-        time_boundaries.append(t_i)
-
-    # Convert normalized times [0,1] to block numbers [0, auction_blocks]
-    block_boundaries = [round(t * auction_blocks) for t in time_boundaries]
-
-    # Optional rounding to nearest N blocks (Step 2 in Notion doc)
-    if round_to_nearest is not None and round_to_nearest > 0:
-        block_boundaries = [
-            round(b / round_to_nearest) * round_to_nearest
-            for b in block_boundaries
-        ]
-        # Ensure last boundary is exactly auction_blocks
-        block_boundaries[-1] = auction_blocks
-
-    # Generate schedule for each step
-    cumulative_tokens = 0
-    for i in range(num_steps):
-        start_block = block_boundaries[i]
-        end_block = block_boundaries[i + 1]
-        duration = end_block - start_block
-
-        # Each step gets EQUAL token amount
-        step_tokens = step_tokens_pct * TOTAL_TARGET
-
-        # Calculate MPS (tokens per block)
-        if duration > 0:
-            mps = round(step_tokens / duration)
-            # Ensure at least 1 mps
-            mps = max(1, mps)
-        else:
-            # Edge case: zero duration (shouldn't happen with proper inputs)
-            mps = 0
-
-        schedule.append({"mps": mps, "blockDelta": duration})
-        cumulative_tokens += mps * duration
+    steps = _single_rate_steps(boundaries, step_tokens)
+    if not _within_tolerance(steps, step_tokens, final_block_pct * TOTAL_TARGET):
+        steps = _split_rate_steps(boundaries, round(main_supply_pct * TOTAL_TARGET))
+    schedule.extend(steps)
 
     # Final block gets remainder to hit exactly TOTAL_TARGET
-    final_tokens = TOTAL_TARGET - cumulative_tokens
+    final_tokens = TOTAL_TARGET - sum(s["mps"] * s["blockDelta"] for s in steps)
     schedule.append({"mps": final_tokens, "blockDelta": 1})
 
-    # Validate that rounding didn't cause supply loss
+    # Validate the exact total the CCA contract checks: sum(mps * blockDelta)
     actual_total = sum(entry["mps"] * entry["blockDelta"] for entry in schedule)
     if actual_total != TOTAL_TARGET:
         raise ValueError(
-            f"Schedule totals {actual_total} MPS, expected {TOTAL_TARGET}. "
-            f"Try reducing round_to_nearest or adjusting num_steps to avoid zero-duration blocks."
+            f"Schedule totals {actual_total} MPS, expected {TOTAL_TARGET}."
         )
 
     return schedule

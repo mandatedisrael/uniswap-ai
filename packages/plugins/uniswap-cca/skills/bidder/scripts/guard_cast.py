@@ -154,7 +154,8 @@ def check(command: str, depth: int = 0):
         try:
             tokens = _tokens(line)
         except ValueError:
-            return "This command mentions cast but cannot be parsed, so it cannot be checked."
+            return ("This command mentions cast but cannot be parsed, so it cannot be checked. Run the cast command "
+                    "on its own line and read its output (use --json), instead of piping it into a multi-line script.")
         for segment in _segments(tokens):
             for i, token in enumerate(segment):
                 if _is_cast(token):

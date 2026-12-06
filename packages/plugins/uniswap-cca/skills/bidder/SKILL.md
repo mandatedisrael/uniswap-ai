@@ -25,7 +25,7 @@ In Claude Code, a `PreToolUse` hook enforces this while the skill is active (`sc
 
 - `cast send` and `cast rpc` unless the command targets the fork literally;
 - `cast send` without `--unlocked`;
-- `cast mktx` and `cast publish` everywhere, because a transaction signed on a fork is valid on the real chain;
+- `cast mktx` and `cast publish` everywhere, because the fork keeps the real chain id, so a transaction signed there is valid on the real chain. "Only on the fork" is never a reason to sign;
 - signing `cast wallet` commands, wallet or key flags, and keystore or password variables;
 - cast commands written in a form it cannot follow.
 

@@ -22,7 +22,7 @@ Reproduce: `bunx nx run uniswap-cca:verify-mainnet -- rescue --chain ethereum --
 
 Finding a wallet's bids from `BidSubmitted` logs fails on free endpoints. publicnode answers 403 for archive ranges, drpc caps a query at 100 blocks, and others error. The skill reads `bids(uint256)` for every id through Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`, same address on every supported chain), 500 per `eth_call`. That reads 21,218 bids of the Aztec auction in 43 calls, on any RPC.
 
-The same limit shapes provenance. The `AuctionCreated` log is the only proof that an auction is official, and the factory keeps no registry. The skill reads it from the creation transaction's receipt (served at any age), found via Blockscout on Ethereum, Unichain and Sepolia, or a log search on Base and Arbitrum, whose official RPCs serve full history.
+The same limit shapes provenance. The `AuctionCreated` log is the only proof that an auction is official, and the factory keeps no registry. The skill reads it from the creation transaction's receipt (served at any age), found via Blockscout on Ethereum, Unichain and Sepolia, or a log search on Base and Arbitrum. Arbitrum's official RPC serves full log history. Base's free RPC serves logs only from about block 53,000,000 (late October 2026), and no free Base source was found for older ones, so an older Base auction needs the user's own archive RPC.
 
 ## 4. The Configurator Assumed 2 s Blocks on Base and Arbitrum
 
@@ -64,3 +64,20 @@ Two details from these runs:
 - USDC lowers even an unlimited ERC-20 allowance on each transfer, so "approved once" does not stay true. `build_bid` reads the current allowance every time.
 
 Reproduce: `python3 verify/verify_mainnet.py bid --chain ethereum --auction 0xd4d5abcc17b7d2dc367dd7e9d567330aef4c00ea` from `mcp-server/bid-tools`.
+
+## 8. Exits and Rescues on Base, Unichain, Arbitrum and Sepolia
+
+The `exits` and `rescue` checks pass on ended auctions across all four chains, through every factory version. Planned exits simulate against the live chain, then exit and claim on a fork, and the events match the balance changes:
+
+| Chain    | Auctions checked | Highlights                                                                                                                    |
+| -------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Unichain | 6                | 28 plans simulated, partial exits at three different outbid checkpoints, USDC refunds of an auction that did not graduate     |
+| Base     | 5                | Native and USDC, graduated and not, an owner whose bids were exited but never claimed                                         |
+| Arbitrum | 4                | A 515-bid USDC auction, and a second virtual token whose claim burns the token, caught by the balance-mismatch warning        |
+| Sepolia  | 4                | One owner's 375 exits and a single 375-bid `claimTokensBatch` within 8M gas; `isGraduated()` flipping at the final checkpoint |
+
+Arbitrum did not pass at first. CCA reads its block number from the `ArbSys` precompile at `0x64` (`arbBlockNumber()`), which anvil does not have, so every checkpoint, exit and claim reverted on the fork with `InvalidFEOpcode` while live simulations succeeded. Putting code at `0x64` that returns `NUMBER`, then mining one block, fixes it: in blocks anvil mines, `NUMBER` is the L2 number. The skill now does this on Arbitrum forks.
+
+Two RPC limits also break forks. publicnode keeps under 100 blocks of state on Unichain and Arbitrum, so about a minute after a fork starts, every call fails with "Archive requests require a personal token". The skill forks those chains from `mainnet.unichain.org` and `arb1.arbitrum.io`.
+
+Reproduce: `python3 verify/verify_mainnet.py exits --chain arbitrum --auction 0x07a1f88cbfca904b6d1b3039d98c4201f8a7311a` from `mcp-server/bid-tools`.

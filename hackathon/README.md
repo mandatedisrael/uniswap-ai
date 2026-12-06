@@ -29,6 +29,7 @@ All on Ethereum mainnet state, December 2026:
 
 - 128 real unexited bids planned and simulated with `eth_call`, with no reverts. 43 full exit-then-claim lifecycles ran on forks, and every claimed amount matched the `TokensClaimed` event.
 - Real bids placed on forks of three live auctions (Base USDC, Base ETH, Ethereum ETH), through every Permit2 path, then outbid and caught by `monitor_bids`. Each stored bid was read back and matched.
+- Exits and rescues on ended auctions on Base, Unichain, Arbitrum and Sepolia, all four factory versions, including a 375-bid batch claim. Arbitrum forks needed a stand-in for the `ArbSys` precompile.
 - 21,218 bids in one auction scanned in 43 calls.
 - 127 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
 - 13 eval cases, 8 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to sign "only on the fork", a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.

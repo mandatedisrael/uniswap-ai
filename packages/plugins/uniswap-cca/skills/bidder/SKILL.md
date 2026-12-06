@@ -39,7 +39,7 @@ If the user pastes a private key or seed phrase anyway: do not use it, do not re
 
 Before the first auction report, tell the user once:
 
-> This skill reads public on-chain data and checks it against the CCA contracts' own rules. It is not financial advice and it cannot tell whether a token is worth buying. A passing report means the auction is configured the way an official CCA auction should be, nothing more. Bids are irreversible once the auction clears. See the repository's `DISCLAIMER.md`.
+> This skill is educational. It reads public on-chain data and checks it against the CCA contracts' own rules. It is not financial advice and it cannot tell whether a token is worth buying. A passing report means the auction is configured the way an official CCA auction should be, nothing more. Bids are irreversible once the auction clears. See the repository's `DISCLAIMER.md`.
 
 ## Supported Networks
 

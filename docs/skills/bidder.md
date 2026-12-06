@@ -58,11 +58,11 @@ Before an exit, the skill reads the auction's final state. Until the end block i
 
 The proof is always the receipt, read over RPC. The hash comes from the first route that works:
 
-| Route         | Chains                      | Source                                                                  |
-| ------------- | --------------------------- | ----------------------------------------------------------------------- |
-| User          | All                         | Hash or explorer link from the user                                     |
-| Explorer hint | Ethereum, Unichain, Sepolia | Blockscout `creation_transaction_hash` (a hint, then proved by receipt) |
-| Log search    | Base, Arbitrum              | RPCs that keep full log history                                         |
+| Route         | Chains                      | Source                                                                                                                          |
+| ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| User          | All                         | Hash or explorer link from the user                                                                                             |
+| Explorer hint | Ethereum, Unichain, Sepolia | Blockscout `creation_transaction_hash` (a hint, then proved by receipt)                                                         |
+| Log search    | Base, Arbitrum              | Arbitrum's RPC keeps full log history; the free Base RPC only from block 53,000,000, so older Base auctions need an archive RPC |
 
 Many public RPCs refuse logs older than a few thousand blocks, which is why log search is not the default everywhere.
 

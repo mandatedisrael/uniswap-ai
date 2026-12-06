@@ -44,7 +44,10 @@ and the run does not fail. Provenance comes from Blockscout's creation transacti
 free RPC serves only recent logs there. On other chains it comes from `eth_getLogs` over the official
 factories, walking back from the head in `--log-window` blocks.
 
-Free public RPCs are the default; pass `--rpc` to use another.
+Free public RPCs are the default; pass `--rpc` to use another. Unichain and Arbitrum default to
+`mainnet.unichain.org` and `arb1.arbitrum.io`: publicnode keeps under 100 blocks of state on those chains, so
+a fork from it stalls within a minute. On Arbitrum the fork gets code at the `ArbSys` precompile (`0x64`),
+which anvil lacks and CCA reads its block number from.
 
 ## Reference Auctions
 
@@ -55,6 +58,15 @@ Results from Ethereum mainnet, 2026-12:
 | `0x74d1fbc555d8888b0ad87f5822dd1666498459e4` | A plain rescue: two exits and one batch claim; events and balances agree                                                     |
 | `0x3492029f67eb4c7f2b2ea6180ddfb14b4fba5a0b` | `isGraduated()` reads false until the final checkpoint, then true; the planner reads the final state and exits partially     |
 | `0x608c4e792c65f5527b3f70715dea44d3b302f4ee` | 21,218 bids scanned in 43 calls; its virtual token burns itself on claim and credits `pendingAtpBalance`, so a warning shows |
+
+`exits` and `rescue` on other chains, 2026-12-06:
+
+| Chain    | Auction                                      | Shows                                                                                                                                 |
+| -------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Base     | `0xf212dfc1d5f7225f5bcbc14536437e501c1a9b85` | USDC: both bids exited but never claimed, so `rescue --owner` plans one `claimTokensBatch` and nothing else                           |
+| Unichain | `0xa269dcb0eab265a835dae75a10cea58ce9ff4b93` | 57 bids, 69 checkpoints: partial-exit hints at three outbid checkpoints simulate; a rescue of two partial exits and one claim matches |
+| Arbitrum | `0xc339b3bc427dd38bc20541454946bec514d4776f` | v1.1.0, USDC, 515 bids: every fork step needs the `ArbSys` stand-in; a rescue of four exits and one batch claim matches balances      |
+| Sepolia  | `0x2b440ae4bca3b681c55602b8b169b10ceeefc758` | v1.1.0: a rescue of three partial exits with three different hint pairs, two full exits, and one batch claim; events match balances   |
 
 `bid`, 2026-12-06 (no validation hook on any of them; every `build_bid` step succeeded on the fork):
 

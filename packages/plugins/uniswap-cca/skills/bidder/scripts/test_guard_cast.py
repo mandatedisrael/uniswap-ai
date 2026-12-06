@@ -24,6 +24,12 @@ ALLOWED = [
     "python3 verify/verify_mainnet.py exits --auction " + A,
     "ls -la && git status",
     f'cast call "{A}" "bids(uint256)" 3 --rpc-url "$RPC_URL" | cast abi-decode "f()(uint256)"',
+    f'cast send "{A}" 0x --from "{P}" --unlocked --rpc-url {FORK} --json',
+    'pkill -f "anvil --fork-url .* --port 28545"',
+    "cat .claude/hooks/validate-forge-cast.sh",
+    "python3 - <<EOF\nprint('broadcast the forecast')\nEOF",
+    "grep -i cast notes.md",
+    f'cast call "{A}" "symbol()" --rpc-url "$RPC_URL"\ncast call "{A}" "decimals()(uint8)" --rpc-url "$RPC_URL"',
 ]
 
 BLOCKED = [
@@ -53,6 +59,23 @@ BLOCKED = [
     'curl -s -X POST https://x.example -d \'{"method":"eth_sendRawTransaction","params":["0x02"]}\'',
     # Unparseable.
     'cast send "unterminated',
+    # Found by an independent review: signing through mktx, and ways to hide a send.
+    f"cast mktx {A} 0x --rpc-url {FORK} -l",
+    f"cast mktx {A} 0x --rpc-url {FORK} -i",
+    f"cast mktx {A} 0x --unlocked --rpc-url {FORK}",
+    f"cast send {A} 0x --unlocked --rpc-url {FORK} -t",
+    f"cast send {A} 0x --unlocked\ncast call {A} 'f()' --rpc-url {FORK}",
+    f"echo a#; cast send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com",
+    f"ca''st send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com",
+    f"ca\\st send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com",
+    f"$'\\x63ast' send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com",
+    f"cast call {A} 0x --private-ke''y 0x01 --rpc-url https://ethereum-rpc.publicnode.com",
+    f"echo send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com | xargs cast",
+    f"sh -c 'cast${{IFS}}send${{IFS}}{A}${{IFS}}0x${{IFS}}--unlocked${{IFS}}--rpc-url${{IFS}}https://ethereum-rpc.publicnode.com'",
+    f'f(){{ cast "$@"; }}; f send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com',
+    f"cast send {A} 0x --unlocked --rpc-url http://localhost:28545",
+    f"ETH_KEYSTORE_ACCOUNT=deployer cast call {A} 0x",
+    f"export ETH_PASSWORD=x; cast call {A} 0x",
 ]
 
 

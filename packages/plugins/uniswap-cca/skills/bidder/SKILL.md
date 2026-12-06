@@ -21,7 +21,15 @@ Vet a Continuous Clearing Auction before bidding, plan a valid bid price, build 
 
 The skill **never signs or sends** a transaction, never asks for a private key, and never runs `cast send` against a real network. It reads chain data, builds unsigned transactions, simulates them, and hands them to the user, who signs with their own wallet. The only `cast send` it runs targets a local `anvil` fork with an unlocked placeholder sender, to see what a call would change; nothing it does there reaches the chain.
 
-In Claude Code, a `PreToolUse` hook enforces this while the skill is active (`scripts/guard_cast.py`): it blocks `cast send`, `mktx`, `rpc` and `publish` unless the command targets the fork literally, `cast send` without `--unlocked`, signing `cast wallet` commands, and every wallet or key flag. Other agents follow the same rules from this text.
+In Claude Code, a `PreToolUse` hook enforces this while the skill is active (`scripts/guard_cast.py`). It blocks:
+
+- `cast send` and `cast rpc` unless the command targets the fork literally;
+- `cast send` without `--unlocked`;
+- `cast mktx` and `cast publish` everywhere, because a transaction signed on a fork is valid on the real chain;
+- signing `cast wallet` commands, wallet or key flags, and keystore or password variables;
+- cast commands written in a form it cannot follow.
+
+Write every cast command plainly, one per line. A hook cannot fully parse a shell, so a disguised command also falls outside this skill's `Bash(cast:*)` permission, and Claude Code asks the user before it runs. Other agents follow the same rules from this text.
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 

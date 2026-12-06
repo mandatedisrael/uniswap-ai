@@ -3,8 +3,8 @@
    and three inks that each mean one thing: yellow live, green cleared, red blocked. */
 
 :root {
-  --hall: #16306b;
-  --hall-deep: #0e2250;
+  --hall: #1b3f93;
+  --hall-deep: #163478;
   --hall-ink: #f1ede3;
   --hall-dim: #b4c0de;
   --board: #0f1012;
@@ -160,8 +160,7 @@ code {
   isolation: isolate;
 }
 .hall {
-  background: radial-gradient(120% 80% at 12% 0%, rgba(255, 255, 255, 0.07), transparent 60%),
-    var(--hall);
+  background: var(--hall);
 }
 .hall-deep {
   background: var(--hall-deep);
@@ -402,7 +401,7 @@ td[data-tone='stop'] > .flaps .cell,
   gap: 28px;
   height: 64px;
   padding-inline: var(--gutter);
-  background: rgba(14, 34, 80, 0.94);
+  background: rgba(22, 52, 120, 0.96);
   backdrop-filter: saturate(1.2) blur(8px);
   border-bottom: 1px solid rgba(241, 237, 227, 0.12);
 }
@@ -491,7 +490,7 @@ td[data-tone='stop'] > .flaps .cell,
 .btn-signal {
   background: var(--yellow);
   color: var(--yellow-ink);
-  box-shadow: 0 2px 0 #b98d1b;
+  box-shadow: 0 6px 16px -8px rgba(4, 10, 28, 0.55);
 }
 .btn-signal:hover {
   background: #ffd25f;
@@ -522,7 +521,7 @@ td[data-tone='stop'] > .flaps .cell,
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   align-items: center;
   gap: clamp(32px, 4vw, 64px);
-  max-width: calc(var(--max) + 2 * var(--gutter));
+  max-width: var(--max);
   margin-inline: auto;
   padding: clamp(48px, 7vh, 96px) var(--gutter) clamp(64px, 9vh, 112px);
   min-height: calc(100svh - 64px);
@@ -1177,9 +1176,6 @@ figcaption {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-.evidence-links a::after {
-  content: ' →';
-}
 
 /* ---------- Install ---------- */
 
@@ -1547,4 +1543,173 @@ figcaption {
   .hero-grid {
     min-height: 0;
   }
+}
+
+/* ---------- Review fixes ---------- */
+
+.tag-plain {
+  background: var(--flap-top);
+  color: var(--flap-ink);
+  box-shadow: inset 0 0 0 1px #3a3b42;
+}
+.board-meta.replay {
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--flap-ink);
+  padding: 6px 8px 5px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #3a3b42;
+}
+.evidence-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.evidence-links svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Disruption boards: the station's own device for what went wrong. */
+.disrupt {
+  margin-top: 32px;
+  padding: 20px 24px 8px;
+}
+.disrupt-head {
+  display: flex;
+  justify-content: space-between;
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8f939d;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #26272d;
+}
+.drow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid #24252b;
+}
+.drow:last-child {
+  border-bottom: 0;
+}
+.drow .seg-status {
+  font-size: 15px;
+  margin-top: 2px;
+}
+.drow b {
+  font: 800 18px/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.drow p {
+  margin-top: 6px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: #d4d1c8;
+}
+.drow p code {
+  background: rgba(255, 255, 255, 0.1);
+}
+.refusals.disrupt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 32px;
+  padding: 8px 24px;
+}
+.refusals .drow {
+  align-items: center;
+  gap: 14px;
+}
+.refusals .drow:nth-last-child(-n + 3) {
+  border-bottom: 0;
+}
+.refusals .drow p {
+  margin: 0;
+  color: var(--flap-ink);
+}
+.drow[data-tone='stop'] .seg-status .cell {
+  --fc-top: #d1472d;
+  --fc-bot: var(--red);
+  --fc-ink: #fff;
+}
+.drow[data-tone='ok'] .seg-status .cell {
+  --fc-top: #4bba76;
+  --fc-bot: var(--green);
+  --fc-ink: var(--green-ink);
+}
+.term-bar i {
+  margin-left: auto;
+  font: 700 11px/1 var(--mono);
+  font-style: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: var(--red);
+  padding: 5px 7px 4px;
+  border-radius: 3px;
+}
+
+/* 3. The proof board rides beside the result while it is read. */
+@media (min-width: 981px) {
+  .steps-board {
+    position: sticky;
+    top: 88px;
+  }
+}
+
+@media (max-width: 980px) {
+  .refusals.disrupt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .refusals .drow:nth-last-child(-n + 3) {
+    border-bottom: 1px solid #24252b;
+  }
+  .refusals .drow:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .disrupt {
+    padding: 14px 16px 4px;
+  }
+  .drow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .drow .seg-status {
+    font-size: 13px;
+  }
+  .refusals.disrupt {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 16px;
+  }
+  .refusals .drow,
+  .refusals .drow:nth-last-child(-n + 3) {
+    grid-template-columns: auto minmax(0, 1fr);
+    border-bottom: 1px solid #24252b;
+  }
+  .refusals .drow:last-child {
+    border-bottom: 0;
+  }
+  /* 8. Long commands wrap instead of clipping mid-word. */
+  .cmd pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.disrupt,
+.refusals.disrupt {
+  padding-top: 26px;
 }

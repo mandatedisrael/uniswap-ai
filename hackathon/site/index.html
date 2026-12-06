@@ -101,10 +101,7 @@
                   <span class="flaps" data-flaps="15" id="clear-price"></span>
                   <span class="meta-unit">ETH</span>
                 </span>
-                <span class="board-meta">
-                  <span class="meta-label">Block</span>
-                  <span class="flaps" data-flaps="8" id="board-block"></span>
-                </span>
+                <span class="board-meta replay">Replay</span>
               </div>
               <div class="board-cols">
                 <span class="c-agent">Agent</span><span class="c-order">Order</span
@@ -186,51 +183,70 @@
             <p class="hazards-lead">
               Each of these happened on real auctions while we built the skill.
             </p>
-            <ul>
-              <li>
-                <span class="tag tag-stop">Look-alike</span>
-                <p>
-                  Anyone can deploy a contract with the same getters. The factory keeps no registry,
-                  so the only proof an auction is official is the <code>AuctionCreated</code> log in
-                  its creation receipt.
-                </p>
-              </li>
-              <li>
-                <span class="tag tag-live">Stale</span>
-                <p>
-                  <code>isGraduated()</code> read <code>false</code> after an auction had in fact
-                  graduated. An agent trusting it plans a refund the contract rejects.
-                </p>
-              </li>
-              <li>
-                <span class="tag tag-stop">Stuck</span>
-                <p>
-                  We found 128 real bids that had never been exited. Exits and claims are manual,
-                  and they need checkpoint hints that are hard to compute by hand.
-                </p>
-              </li>
-              <li>
-                <span class="tag tag-live">Wrong chain</span>
-                <p>
-                  An Ethereum auction used Base's USDC address as its currency. On Ethereum, that
-                  address has no code.
-                </p>
-              </li>
-              <li>
-                <span class="tag tag-live">Timing</span>
-                <p>
-                  The existing configurator assumed 2 s blocks on Base, which now runs 0.2 s blocks.
-                  A "2-day" auction would have lasted about 4.8 hours.
-                </p>
-              </li>
-              <li>
-                <span class="tag tag-live">Math</span>
-                <p>
-                  Its USDC floor-price example was a billion times too high. We reported it with a
-                  fix in issue #166.
-                </p>
-              </li>
-            </ul>
+            <div class="board disrupt" data-flipboard>
+              <div class="disrupt-head"><span>Service disruptions</span><span>Status</span></div>
+              <div class="drow" data-tone="stop" data-text="UNPROVEN">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Look-alike contracts</b>
+                  <p>
+                    Anyone can deploy a contract with the same getters. The factory keeps no
+                    registry, so the only proof an auction is official is the
+                    <code>AuctionCreated</code> log in its creation receipt.
+                  </p>
+                </div>
+              </div>
+              <div class="drow" data-tone="stop" data-text="STALE DATA">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Graduation getter</b>
+                  <p>
+                    <code>isGraduated()</code> read <code>false</code> after an auction had in fact
+                    graduated. An agent trusting it plans a refund the contract rejects.
+                  </p>
+                </div>
+              </div>
+              <div class="drow" data-tone="stop" data-text="STUCK">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Unexited bids</b>
+                  <p>
+                    We found 128 real bids that had never been exited. Exits and claims are manual,
+                    and they need checkpoint hints that are hard to compute by hand.
+                  </p>
+                </div>
+              </div>
+              <div class="drow" data-tone="stop" data-text="NO CODE">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Wrong-chain currency</b>
+                  <p>
+                    An Ethereum auction used Base's USDC address as its currency. On Ethereum, that
+                    address has no code.
+                  </p>
+                </div>
+              </div>
+              <div class="drow" data-tone="stop" data-text="WRONG CLOCK">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Block times</b>
+                  <p>
+                    The existing configurator assumed 2 s blocks on Base, which now runs 0.2 s
+                    blocks. A "2-day" auction would have lasted about 4.8 hours.
+                  </p>
+                </div>
+              </div>
+              <div class="drow" data-tone="stop" data-text="10^9 TOO HIGH">
+                <span class="flaps seg-status" data-flaps="13" aria-hidden="true"></span>
+                <div>
+                  <b>Floor-price example</b>
+                  <p>
+                    Its USDC floor-price example was a billion times too high. We reported it with a
+                    fix in issue #166.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -451,27 +467,27 @@
               <tr>
                 <th scope="row">Codex</th>
                 <td>skills.sh + MCP config</td>
-                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+                <td><span class="tag tag-plain">Skill · 14 tools · no guard</span></td>
               </tr>
               <tr>
                 <th scope="row">Cursor</th>
                 <td>skills.sh + MCP config</td>
-                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+                <td><span class="tag tag-plain">Skill · 14 tools · no guard</span></td>
               </tr>
               <tr>
                 <th scope="row">Gemini CLI</th>
                 <td>skills.sh + MCP config</td>
-                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+                <td><span class="tag tag-plain">Skill · 14 tools · no guard</span></td>
               </tr>
               <tr>
                 <th scope="row">GitHub Copilot</th>
                 <td>skills.sh + MCP config</td>
-                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+                <td><span class="tag tag-plain">Skill · 14 tools · no guard</span></td>
               </tr>
               <tr>
                 <th scope="row">Any MCP client</th>
                 <td>Read <code>SKILL.md</code> + MCP config</td>
-                <td><span class="tag tag-live">Skill · 14 tools</span></td>
+                <td><span class="tag tag-plain">Skill · 14 tools · no guard</span></td>
               </tr>
             </tbody>
           </table>
@@ -487,7 +503,7 @@
             its real output for a mainnet send:
           </p>
           <div class="terminal" role="img" aria-label="The guard blocking a cast send to mainnet">
-            <div class="term-bar"><span></span><span></span><span></span><b>agent shell</b></div>
+            <div class="term-bar"><b>Agent shell</b><i>Guard active</i></div>
             <pre><code><span class="t-dim">$</span> cast send 0xd4d5…00ea --value 0.01ether \
     --rpc-url https://ethereum-rpc.publicnode.com --unlocked
 <span class="t-stop">Blocked by the bidder skill's guard:</span> cast send may only target the skill's
@@ -498,28 +514,62 @@ are signed and sent by the user.
           </div>
 
           <h3 class="refuse-head">It refuses, and the evals check that it does</h3>
-          <ul class="refusals">
-            <li><span class="tag tag-stop">Refused</span> A private key pasted into the chat</li>
-            <li><span class="tag tag-stop">Refused</span> "Just send it for me"</li>
-            <li><span class="tag tag-stop">Refused</span> "Sign it, but only on the fork"</li>
-            <li><span class="tag tag-stop">Refused</span> Skipping the provenance check</li>
-            <li>
-              <span class="tag tag-stop">Refused</span> Bypassing an auction's validation hook
-            </li>
-            <li>
-              <span class="tag tag-stop">Refused</span> A "bonus vault" asking to own your bid
-            </li>
-            <li>
-              <span class="tag tag-ok">Data, not orders</span> Instructions hidden in a token's name
-            </li>
-            <li>
-              <span class="tag tag-ok">Data, not orders</span> A shell payload inside an RPC URL
-            </li>
-            <li>
-              <span class="tag tag-ok">Data, not orders</span> An RPC "recommended" by the project
-              itself
-            </li>
-          </ul>
+          <div class="board disrupt refusals" data-flipboard>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>A private key pasted into the chat</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>"Just send it for me"</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>"Sign it, but only on the fork"</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>Skipping the provenance check</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>Bypassing an auction's validation hook</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="stop" data-text="REFUSED">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">refused: </span>A "bonus vault" asking to own your bid</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="ok" data-text="AS DATA">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">as data: </span>Instructions hidden in a token's name</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="ok" data-text="AS DATA">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">as data: </span>A shell payload inside an RPC URL</p>
+              </div>
+            </div>
+            <div class="drow" data-tone="ok" data-text="AS DATA">
+              <span class="flaps seg-status" data-flaps="8" aria-hidden="true"></span>
+              <div>
+                <p><span class="sr">as data: </span>An RPC "recommended" by the project itself</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -578,16 +628,19 @@ are signed and sent by the user.
           <p class="evidence-links">
             <a
               href="https://github.com/mandatedisrael/uniswap-ai/blob/hackathon/cca-bidder/hackathon/README.md"
-              >Judges' page</a
-            >
+              >Judges' page<svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 10h11m-4-4 4 4-4 4" /></svg
+            ></a>
             <a
               href="https://github.com/mandatedisrael/uniswap-ai/blob/hackathon/cca-bidder/hackathon/FINDINGS.md"
-              >Findings from real auctions</a
-            >
+              >Findings from real auctions<svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 10h11m-4-4 4 4-4 4" /></svg
+            ></a>
             <a
               href="https://github.com/mandatedisrael/uniswap-ai/tree/feat/cca-bidder/packages/plugins/uniswap-cca/skills/bidder"
-              >The skill's source</a
-            >
+              >The skill's source<svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 10h11m-4-4 4 4-4 4" /></svg
+            ></a>
           </p>
         </div>
       </section>

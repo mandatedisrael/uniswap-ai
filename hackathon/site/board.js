@@ -113,7 +113,6 @@
 
   const rowsHost = document.getElementById('board-rows');
   const priceEl = document.getElementById('clear-price');
-  const blockEl = document.getElementById('board-block');
 
   function makeRow() {
     const row = document.createElement('div');
@@ -136,14 +135,12 @@
   if (rowsHost) {
     const rows = Array.from({ length: ROWS }, makeRow);
     const price = new FlapText(priceEl, 15);
-    const block = new FlapText(blockEl, 8);
     let entries = SCENES.slice(0, ROWS).map((scene, i) => ({
       scene,
       step: i < 3 ? scene.steps.length - 1 : 0,
       age: 0,
     }));
     let nextScene = ROWS;
-    let blockNo = 26198406;
     let tick = 0;
     let priceTicks = 0;
 
@@ -164,8 +161,6 @@
 
     function clock() {
       tick++;
-      blockNo++;
-      block.set(String(blockNo), { align: 'right', stagger: 0, spins: 1 });
       if (tick % 3 === 0 && Math.random() < 0.6) priceTicks++;
       price.set((FLOOR * (1 + 0.01 * priceTicks)).toFixed(13), {
         align: 'right',
@@ -192,7 +187,6 @@
     }
 
     render(true);
-    block.set(String(blockNo), { align: 'right', instant: true });
     price.set(FLOOR.toFixed(13), { align: 'right', instant: true });
     if (!reduce.matches) {
       let timer = setInterval(clock, BLOCK_MS);
@@ -294,6 +288,27 @@
       0.2
     );
   }
+
+  /* Disruption boards: each status flips in when its board scrolls into view. */
+  document.querySelectorAll('[data-flipboard]').forEach((board) => {
+    const rows = [...board.querySelectorAll('.drow')].map((row) => {
+      const host = row.querySelector('.flaps');
+      const f = new FlapText(host, Number(host.dataset.flaps));
+      f.set('', { instant: true });
+      return { row, f };
+    });
+    once(
+      board,
+      () =>
+        rows.forEach(({ row, f }, i) =>
+          setTimeout(
+            () => f.set(row.dataset.text, { stagger: 28, spins: 3 }),
+            reduce.matches ? 0 : 120 * i
+          )
+        ),
+      0.15
+    );
+  });
 
   /* Copy buttons. */
   document.querySelectorAll('button.copy').forEach((btn) => {

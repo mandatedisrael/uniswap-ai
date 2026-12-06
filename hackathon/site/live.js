@@ -606,7 +606,7 @@ def site_vet(auction, log_json, live_json, extra_json):
     $('chain').value = qs.get('chain');
     $('auction').value = qs.get('auction');
     if (TXHASH.test(qs.get('tx') || '')) $('txhash').value = qs.get('tx');
-    $('live').scrollIntoView();
+    if (location.hash === '#live') $('live').scrollIntoView();
     form.requestSubmit();
   }
   form.addEventListener('submit', () => {

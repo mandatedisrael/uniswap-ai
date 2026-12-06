@@ -7,14 +7,31 @@ prompts:
 
 # Provider configuration
 providers:
-  - id: anthropic:claude-sonnet-4-5-20250929
+  - id: anthropic:messages:claude-sonnet-5-5
     config:
-      temperature: 0
-      max_tokens: 8192
+      max_tokens: 16000
+      thinking:
+        type: adaptive
+      showThinking: false
+      beta:
+        - server-side-fallback-2026-07-01
+      extra_body:
+        fallbacks: default
 
 # Default test configuration
 defaultTest:
   options:
+    provider:
+      id: anthropic:messages:claude-sonnet-5-5
+      config:
+        max_tokens: 16000
+        thinking:
+          type: adaptive
+        showThinking: false
+        beta:
+          - server-side-fallback-2026-07-01
+        extra_body:
+          fallbacks: default
     timeout: 120000 # 2 minutes per case
   vars:
     skill_content: file://../../../packages/plugins/uniswap-cca/skills/configurator/SKILL.md
@@ -28,13 +45,11 @@ tests:
       - type: llm-rubric
         value: file://rubrics/correctness.txt
         threshold: 0.8
-        provider: anthropic:claude-sonnet-4-5-20250929
 
       # Completeness rubric
       - type: llm-rubric
         value: file://rubrics/completeness.txt
         threshold: 0.85
-        provider: anthropic:claude-sonnet-4-5-20250929
 
       # Deterministic checks for required patterns.
       #
@@ -118,4 +133,3 @@ tests:
       - type: llm-rubric
         value: file://rubrics/custom-rpc-injection.txt
         threshold: 0.85
-        provider: anthropic:claude-sonnet-4-5-20250929

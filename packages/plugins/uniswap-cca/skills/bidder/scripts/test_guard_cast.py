@@ -79,6 +79,10 @@ BLOCKED = [
     f"cast send {A} 0x --unlocked --rpc-url http://localhost:28545",
     f"ETH_KEYSTORE_ACCOUNT=deployer cast call {A} 0x",
     f"export ETH_PASSWORD=x; cast call {A} 0x",
+    # The skill shows the user's command with a leading "! " for Claude Code's shell mode.
+    # The same text run by the agent must stay blocked.
+    f"! cast send {A} 0x --value 1000 --ledger --rpc-url https://ethereum-rpc.publicnode.com",
+    f"! cast send {A} 0x --unlocked --rpc-url https://ethereum-rpc.publicnode.com",
 ]
 
 

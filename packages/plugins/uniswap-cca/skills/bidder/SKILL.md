@@ -352,13 +352,13 @@ cast call "$TO" --data "$DATA" --value "$VALUE" --from "$SENDER" --rpc-url "$RPC
 
 A step that depends on an earlier approval cannot pass simulation until that approval is mined. Simulate the steps in order, each after the one before it is mined; the approvals are for the exact amount only. If a simulation reverts, pass the revert data to `cca-bid-tools__explain_revert` and stop.
 
-**Hand each step to the user to sign.** Show the decoded `signature` and `args` next to the command, so they can check what their wallet displays:
+**Hand each step to the user to sign.** Show the decoded `signature` and `args` next to the command, so they can check what their wallet displays. Write the command with every value filled in, on one line, starting with `!` and a space:
 
 ```bash
-cast send "$TO" "$DATA" --value "$VALUE" --ledger --rpc-url "$RPC_URL"
+! cast send "$TO" "$DATA" --value "$VALUE" --ledger --rpc-url "$RPC_URL"
 ```
 
-Use `--account <keystore-name>` instead of `--ledger` for an encrypted keystore. `cast send` takes raw calldata in the signature position; it has no `--data` flag. The skill never runs this command itself.
+The leading `!` lets the user paste the line into Claude Code's prompt, where shell mode runs it as the user, not as the agent; with `--ledger` they approve the transaction on the device. In a normal terminal the `!` is harmless: the shell runs the command and only inverts its exit status. Tell the user this in one sentence. Use `--account <keystore-name>` instead of `--ledger` for an encrypted keystore, and tell the user to run that one in a normal terminal, because it prompts for a password. `cast send` takes raw calldata in the signature position; it has no `--data` flag. The skill never runs this command itself, with or without the `!`.
 
 ### Step 11: Exit and Claim (if asked)
 

@@ -70,16 +70,6 @@ It takes about 30 seconds on a free public RPC:
 
 Without `--auction`, it runs a plain rescue: two exits and one batch claim.
 
-### Two-Minute Video Outline
-
-| Time      | Show                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------- |
-| 0:00–0:15 | The problem: CCA bids must be exited and claimed by hand, and the clearing math is hard to get right    |
-| 0:15–0:45 | In Claude Code: "is this auction safe?" on a real auction; the provenance proof and the vetting report  |
-| 0:45–1:30 | `python3 hackathon/demo.py --auction 0x3492…`: stale graduation caught, fork preview, unsigned commands |
-| 1:30–1:50 | The agent tries to `cast send` to mainnet and the hook blocks it                                        |
-| 1:50–2:00 | The numbers: 128 bids simulated, 43 lifecycles, 21,218-bid scan, and the findings                       |
-
 ## Branches
 
 - `feat/cca-bidder`: the skill, MCP server, guard, tests, evals and docs, written for an upstream pull request.

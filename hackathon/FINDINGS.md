@@ -51,3 +51,16 @@ An independent review of the skill and MCP server found no high-severity issue, 
 | "Never sends" was prose only, and the fork port could collide with a real node      | A skill-scoped `PreToolUse` hook enforces fork-only writes; the fork moved to port 28545 and is verified before each write |
 | Bid amounts in raw units only; balance checked only for ERC-20                      | Amount confirmed in human units; balance required for native bids too                                                      |
 | Variable names inconsistent; Permit2 allowance reused at the edge of expiry         | One variable list; reuse only with 10 minutes or more left                                                                 |
+
+A second review then targeted the hook itself. Twelve commands got past it, among them `cast mktx -l` (anvil keeps the forked chain id, so a transaction signed for the fork is valid on the real chain), a `#` inside a word that the parser read as a comment, `ca''st`, `${IFS}` and `xargs cast`. The hook now refuses `mktx` and `publish` outright, checks each line separately, and refuses cast in any form it cannot follow. All twelve are regression tests. A hook cannot fully parse a shell, so the skill's `Bash(cast:*)` permission is the second layer: a disguised command does not match it, and Claude Code asks the user first.
+
+## 7. Real Bids on Live Auctions
+
+`verify_mainnet.py bid` forks a chain and runs the bidder's whole path against a live auction: provenance from the `AuctionCreated` log, `plan_bid_price`, `build_bid`, each step sent from a funded placeholder, the stored bid read back, an outbid, and `monitor_bids` before and after. It passed on Base USDC `0x321822f6ac1f82586b79a24755302e6dcf9c5fcc` in all four Permit2 paths (fresh, reuse, renew near expiry, reset a partial allowance), on Base native `0x20b895a94d6b450968b294fa54d75ed037c1f686`, and on Ethereum native `0xd4d5abcc17b7d2dc367dd7e9d567330aef4c00ea`. Each stored bid had the right owner, price and `amount << 96`, and the auction received the exact amount.
+
+Two details from these runs:
+
+- The Ethereum auction was created three blocks after its start block, so a log search that walks back from `startBlock` misses it. The check walks back from the chain head.
+- USDC lowers even an unlimited ERC-20 allowance on each transfer, so "approved once" does not stay true. `build_bid` reads the current allowance every time.
+
+Reproduce: `python3 verify/verify_mainnet.py bid --chain ethereum --auction 0xd4d5abcc17b7d2dc367dd7e9d567330aef4c00ea` from `mcp-server/bid-tools`.

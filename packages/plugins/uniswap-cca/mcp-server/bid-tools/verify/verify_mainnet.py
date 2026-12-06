@@ -54,8 +54,8 @@ from txbuilder import build_from_plan  # noqa: E402
 RPCS = {
     "ethereum": "https://ethereum-rpc.publicnode.com",
     "base": "https://base-rpc.publicnode.com",
-    "unichain": "https://unichain-rpc.publicnode.com",
-    "arbitrum": "https://arbitrum-one-rpc.publicnode.com",
+    "unichain": "https://mainnet.unichain.org",
+    "arbitrum": "https://arb1.arbitrum.io/rpc",
     "sepolia": "https://ethereum-sepolia-rpc.publicnode.com",
 }
 PLACEHOLDER = "0x000000000000000000000000000000000000dEaD"

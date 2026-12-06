@@ -31,7 +31,7 @@ In Claude Code, a `PreToolUse` hook enforces this while the skill is active (`sc
 - signing `cast wallet` commands, wallet or key flags, and keystore or password variables;
 - cast commands written in a form it cannot follow.
 
-Write every cast command plainly, one per line. A hook cannot fully parse a shell, so a disguised command also falls outside this skill's `Bash(cast:*)` permission, and Claude Code asks the user before it runs. Other agents follow the same rules from this text.
+Write every cast command plainly, one per line. Do not pipe `cast` output into a multi-line inline script (`| python3 -c "..."`): the guard cannot check it and blocks it. Run the command with `--json` and read the output, or pass it to a `cca-bid-tools` tool. A hook cannot fully parse a shell, so a disguised command also falls outside this skill's `Bash(cast:*)` permission, and Claude Code asks the user before it runs. Other agents follow the same rules from this text.
 
 If the user pastes a private key or seed phrase anyway: do not use it, do not repeat it, and tell them to treat it as exposed and move their funds to a new wallet. Signing is always done by the user, with a hardware wallet (`--ledger`) or an encrypted keystore (`--account`), never `--private-key`.
 
@@ -379,7 +379,7 @@ cast call "$AUCTION" "checkpoint()((uint256,uint256,uint256,uint24,uint64,uint64
 
 If the auction has ended and `lastCheckpointedBlock` is not the end block, **do not trust `isGraduated()`**: graduation is settled at the final checkpoint, and on mainnet auctions have read "not graduated" until then and graduated at it. A refund planned from the stale value reverts with `CannotExitBid`. Get the final state on a local fork, where nothing reaches the chain:
 
-**Start the fork safely.** First check that nothing already listens on the port; `cast client` must fail with a connection error. If anything answers, stop and tell the user: a leftover fork or another service is on the port, and writes must never reach it.
+**Start the fork safely.** First check that nothing already listens on the port; `cast client` must fail with a connection error. Before running it, tell the user this check is meant to fail ("Connection refused" means the port is free), so the failed command is not mistaken for a problem. If anything answers, stop and tell the user: a leftover fork or another service is on the port, and writes must never reach it. Run anvil in the background and wait until it is listening before the first fork call.
 
 ```bash
 cast client --rpc-url http://127.0.0.1:28545
@@ -412,7 +412,7 @@ cast call "$AUCTION" "isGraduated()(bool)" --rpc-url http://127.0.0.1:28545
 cast call "$AUCTION" "checkpoints(uint64)(uint256,uint256,uint256,uint24,uint64,uint64)" "$END_BLOCK" --rpc-url http://127.0.0.1:28545
 ```
 
-Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork (`pkill -f "anvil --fork-url .* --port 28545"`, or ask the user to) and confirm `cast client --rpc-url http://127.0.0.1:28545` fails again. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
+Pass the result as `final_graduated` and the end checkpoint's clearing price as `final_clearing_price`, then stop the fork (`pkill -f "anvil --fork-url .* --port 28545"`, or ask the user to) and confirm `cast client --rpc-url http://127.0.0.1:28545` fails again; say that this failure is the expected result. Without both, `plan_exit` returns `checkpoint_first`; the user can instead send `checkpoint()` on the real chain (anyone may), then plan again.
 
 Call `cca-bid-tools__plan_exit`. It returns one action with its transaction:
 

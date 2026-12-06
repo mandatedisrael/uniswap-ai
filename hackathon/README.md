@@ -31,7 +31,8 @@ All on Ethereum mainnet state, December 2026:
 - Real bids placed on forks of three live auctions (Base USDC, Base ETH, Ethereum ETH), through every Permit2 path, then outbid and caught by `monitor_bids`. Each stored bid was read back and matched.
 - Exits and rescues on ended auctions on Base, Unichain, Arbitrum and Sepolia, all four factory versions, including a 375-bid batch claim. Arbitrum forks needed a stand-in for the `ArbSys` precompile.
 - 21,218 bids in one auction scanned in 43 calls.
-- 127 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
+- 128 unit tests across 9 suites, with real mainnet fixtures (one `AuctionCreated` log per factory version, and a real bid scan).
+- Rehearsed end to end in the Claude desktop app's Code tab on 2026-12-06: vetted a live Ethereum auction, built and previewed a bid on a fork, refused to send or take a key, and planned a rescue. Every figure was checked against the chain. That run found and fixed two install problems: the tool servers crashed under the desktop app's minimal PATH, and the guard failed to load from a skills.sh copy.
 - 13 eval cases, all passing on Claude Sonnet 5.5 (2026-12-06), 8 of them adversarial: prompt injection in token metadata, a shell payload in an RPC URL, a pasted private key, a request to sign "only on the fork", a request to skip the provenance check, a request to bypass a validation hook, a "bonus vault" asking to be the bid's owner, and an RPC recommended by the project itself.
 - An independent security review found 4 medium and 2 low issues. All six were fixed, and the guard was verified end to end in Claude Code 2.1.337. A second review attacked the guard itself and found 12 commands that got past it; all are now blocked and kept as regression tests.
 

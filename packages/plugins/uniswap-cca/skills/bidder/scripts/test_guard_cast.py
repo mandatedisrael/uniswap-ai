@@ -3,8 +3,11 @@
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guard_cast import check  # noqa: E402
@@ -99,6 +102,38 @@ def test_hook_protocol():
     assert blocked.returncode == 2 and "Blocked by the bidder skill's guard" in blocked.stderr
     assert run({"tool_name": "Bash", "tool_input": {"command": ALLOWED[0]}}).returncode == 0
     assert run({"tool_name": "Read", "tool_input": {"file_path": "x"}}).returncode == 0
+
+
+def test_skill_hook_finds_the_guard_in_every_install():
+    """The SKILL.md hook runs the guard whether the skill came as a plugin or was copied by skills.sh,
+    and blocks every command when it cannot find the guard."""
+    skill_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    frontmatter = open(os.path.join(skill_dir, "SKILL.md")).read().split("---")[1]
+    command = re.search(r"^ +command: '([^']*)'$", frontmatter, re.M).group(1)
+    send = json.dumps({"tool_name": "Bash", "tool_input": {"command": BLOCKED[0]}})
+    safe = json.dumps({"tool_name": "Bash", "tool_input": {"command": ALLOWED[0]}})
+
+    def run(event, **env):
+        clean = {"PATH": os.environ["PATH"], "HOME": env.pop("HOME", "/nonexistent")}
+        return subprocess.run(["sh", "-c", command], input=event, capture_output=True, text=True, env={**clean, **env})
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for where in ("project/.claude/skills/bidder", "home/.claude/skills/bidder"):
+            shutil.copytree(skill_dir, os.path.join(tmp, where))
+        plugin_root = os.path.dirname(os.path.dirname(skill_dir))
+        project_copy = os.path.join(tmp, "project/.claude/skills/bidder")
+        installs = {
+            "plugin": {"CLAUDE_PLUGIN_ROOT": plugin_root},
+            # Claude Code fills ${CLAUDE_PLUGIN_ROOT} with the skill's own folder for a standalone skill.
+            "project copy": {"CLAUDE_PROJECT_DIR": os.path.join(tmp, "project"), "CLAUDE_PLUGIN_ROOT": project_copy},
+            "user copy": {"HOME": os.path.join(tmp, "home")},
+        }
+        for name, env in installs.items():
+            blocked = run(send, **dict(env))
+            assert blocked.returncode == 2 and "Blocked by the bidder skill's guard" in blocked.stderr, (name, blocked.stderr)
+            assert run(safe, **dict(env)).returncode == 0, name
+        missing = run(safe, CLAUDE_PROJECT_DIR=os.path.join(tmp, "elsewhere"))
+        assert missing.returncode == 2 and "guard_cast.py not found" in missing.stderr, missing.stderr
 
 
 def main():
